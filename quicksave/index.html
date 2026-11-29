@@ -284,7 +284,7 @@ const render=()=>{if(!U||!me)return;nav();let h='';
   main.innerHTML=h;};
 
 /* ---------- images ---------- */
-const shrink=(file,max=1000,qual=.72)=>new Promise((res,rej)=>{if(!/^image\//.test(file.type)){rej(new Error('type'));return}const r=new FileReader();r.onerror=rej;r.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{let k=Math.min(1,max/Math.max(im.width,im.height)),out='';for(let tries=0;tries<4;tries++){const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',qual);if(out.length<600000)break;k*=.75;qual-=.08}res(out)};im.src=r.result};r.readAsDataURL(file)});
+const shrink=(file,max=1000,qual=.72,cap=600000)=>new Promise((res,rej)=>{if(!/^image\//.test(file.type)){rej(new Error('type'));return}const r=new FileReader();r.onerror=rej;r.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{let k=Math.min(1,max/Math.max(im.width,im.height)),out='';for(let tries=0;tries<7;tries++){const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',qual);if(out.length<cap)break;k*=.75;qual-=.08}res(out)};im.src=r.result};r.readAsDataURL(file)});
 
 /* ---------- create / edit sheets ---------- */
 let draftImg='',mode='post',dc=null,firstRun=false;
@@ -403,7 +403,7 @@ document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.addc
   try{await db.collection('qs_posts').doc(pid).collection('cmts').add({uid:U.uid,by:me.name,t,at:TS()});await db.collection('qs_posts').doc(pid).update({nc:FV.increment(1)})}catch(x){fail(x)}});
 document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='f-img'&&t.files[0]){try{draftImg=await shrink(t.files[0]);const p=$('prev');p.src=draftImg;p.hidden=false}catch(x){$('err').textContent='That picture couldn\'t be loaded. Try another.'}}
-  if(dc&&t.dataset.ci&&t.files[0]){const k=t.dataset.ci;try{dc[k]=await shrink(t.files[0],k==='avatar'?320:k==='banner'?1000:1200,k==='banner'?.65:.7);clanSheet()}catch(x){$('err').textContent='That picture couldn\'t be loaded. Try another.'}}
+  if(dc&&t.dataset.ci&&t.files[0]){const k=t.dataset.ci;try{dc[k]=await shrink(t.files[0],k==='avatar'?320:k==='banner'?1000:1200,k==='banner'?.65:.7,k==='avatar'?120000:k==='banner'?320000:600000);clanSheet()}catch(x){$('err').textContent='That picture couldn\'t be loaded. Try another.'}}
   if(dc&&t.dataset.k==='kindSel'){dc.kind=t.value;clanSheet()}
   if(t.dataset.ph){const id=t.dataset.ph;let n=0;toast('Uploading pics…');for(const f of [...t.files].slice(0,6)){try{const img=await shrink(f);await db.collection('qs_events').doc(id).collection('photos').add({uid:U.uid,img,at:TS()});await db.collection('qs_events').doc(id).update({np:FV.increment(1)});n++}catch(x){console.warn(x)}}toast(n?n+(n===1?' pic added':' pics added'):'Couldn\'t add those pics.')}
 });
