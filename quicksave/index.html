@@ -104,7 +104,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 <header><div class="top">
   <div class="logo"><span class="disk" aria-hidden="true"></span>QUICK <b>SAVE</b></div>
   <input class="search" id="q" type="search" placeholder="Search players, games, events" aria-label="Search">
-  <button class="btn-go" data-play="1" style="flex:none">▶ LSC 3D</button>
+  <button data-go="friends" id="frb" style="flex:none">Friends</button><button class="btn-go" data-play="1" style="flex:none">▶ LSC 3D</button>
 </div></header>
 <div class="wrap">
   <nav class="rail" id="rail" aria-label="Main"></nav>
@@ -139,6 +139,7 @@ const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldVa
 
 let U=null,me=null,admin=false;
 let P=[],E=[],L=[],K=[],postLim=20,subs=[],cmtSubs={},C={},phSubs={},PH={},bgCache={},userCache={};
+let F=new Set(),Fn={},reqIn=[],reqOut=[],FP=[],fpSubs=[],feedMode='',ftab='Requests',pymk=null;
 let blocked=new Set(),blockNames={},isMod=false,ban=null,R=[],B=[],M=[],modTab='Reports',safeSubs=[];
 let view='home',filter='All',ptab='Posts',q='',cg='All',cq='',openClan='',viewUid='',delArm='',pending=false;
 try{const h=location.hash.slice(1);if(['home','events','lfg','comms','profile'].includes(h))view=h}catch(e){}
@@ -162,7 +163,7 @@ const showAuth=()=>{authEl.hidden=false;authEl.innerHTML=`<div class="card">
   $('aR').onclick=async()=>{if(!em()){say('Type your email above first.');return}try{await auth.sendPasswordResetEmail(em());say('Reset link sent. Check your email.')}catch(x){say(errText(x))}};
 };
 auth.getRedirectResult().catch(()=>{});
-auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];safeSubs.forEach(f=>f());safeSubs=[];isMod=false;blocked=new Set();ban=null;U=u;
+auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];safeSubs.forEach(f=>f());safeSubs=[];isMod=false;blocked=new Set();ban=null;F=new Set();reqIn=[];reqOut=[];FP=[];fpSubs.forEach(f=>f());fpSubs=[];feedMode='';pymk=null;U=u;
   if(!u){me=null;showAuth();return}
   admin=(u.email||'').toLowerCase()===ADMIN&&u.emailVerified;
   authEl.hidden=true;main.innerHTML='<div class="empty">Loading your save…</div>';
@@ -174,6 +175,9 @@ auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];safeSubs.forEach(
 /* ---------- safety: blocks, bans, staff ---------- */
 const listenSafety=async u=>{
   safeSubs.push(db.collection('qs_blocks').doc(u.uid).onSnapshot(d=>{const x=d.exists?d.data():{};blocked=new Set(x.ids||[]);blockNames=x.names||{};softRender()},()=>{}));
+  safeSubs.push(db.collection('qs_friends').doc(u.uid).onSnapshot(d=>{const x=d.exists?d.data():{};const ids=(x.ids||[]).slice().sort().join(',');const changed=ids!==[...F].sort().join(',');F=new Set(x.ids||[]);Fn=x.names||{};if(changed){pymk=null;listenFriendPosts()}softRender()},()=>{}));
+  safeSubs.push(db.collection('qs_freq').where('to','==',u.uid).onSnapshot(s=>{reqIn=s.docs.map(d=>({id:d.id,...d.data()}));softRender()},e=>console.warn(e)));
+  safeSubs.push(db.collection('qs_freq').where('from','==',u.uid).onSnapshot(s=>{reqOut=s.docs.map(d=>({id:d.id,...d.data()}));softRender()},e=>console.warn(e)));
   safeSubs.push(db.collection('qs_bans').doc(u.uid).onSnapshot(d=>{ban=d.exists?d.data():null;softRender()},()=>{}));
   try{isMod=admin||(await db.collection('qs_mods').doc(u.uid).get()).exists}catch(e){isMod=admin}
   if(isMod){
@@ -187,7 +191,7 @@ const banned=()=>ban&&ban.until&&ban.until.toDate&&ban.until.toDate()>new Date()
 const banText=()=>{const d=ban.until.toDate();return d.getFullYear()>2900?'permanently':'until '+d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})};
 const setBlock=async(uid,name,on)=>{if(!uid||uid===U.uid)return;const ref=db.collection('qs_blocks').doc(U.uid);
   const names={...blockNames};if(on)names[uid]=String(name||'Player').slice(0,24);else delete names[uid];
-  try{await ref.set({ids:on?FV.arrayUnion(uid):FV.arrayRemove(uid),names},{merge:false});toast(on?'Blocked. You won\'t see their stuff.':'Unblocked.')}catch(e){fail(e)}};
+  try{await ref.set({ids:on?FV.arrayUnion(uid):FV.arrayRemove(uid),names},{merge:false});if(on){if(F.has(uid))await unfriend(uid,true);for(const r of [...reqIn.filter(r=>r.from===uid),...reqOut.filter(r=>r.to===uid)])await db.collection('qs_freq').doc(r.id).delete().catch(()=>{})}toast(on?'Blocked. You won\'t see their stuff.':'Unblocked.')}catch(e){fail(e)}};
 
 /* ---------- live data ---------- */
 const listen=()=>{subs.forEach(f=>f());subs=[];
@@ -206,8 +210,8 @@ const toast=t=>{let el=$('toast');if(!el){el=document.createElement('div');el.id
 /* ---------- nav ---------- */
 const NAV=[['home','Home','⌂'],['events','Events','▦'],['new','Post','+'],['lfg','LFG','⚑'],['comms','Clans','◎'],['profile','My ID','▣']];
 const isAct=k=>view===k||(k==='comms'&&view==='clan');
-const nav=()=>{
-  rail.innerHTML=NAV.filter(n=>n[0]!=='new').map(n=>`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}">${n[1]}</button>`).join('')+(isMod?`<button data-go="mod" class="${view==='mod'?'act':''}">Mod desk${R.filter(r=>r.status==='open').length?' ('+R.filter(r=>r.status==='open').length+')':''}</button>`:'')+'<button class="btn-go" data-new="post" style="margin-top:8px">Create post</button><button data-play="1" style="margin-top:4px">▶ Play LSC 3D</button>';
+const nav=()=>{const fb=$('frb');if(fb){fb.textContent='Friends'+(reqIn.length?' ('+reqIn.length+')':'');fb.className=reqIn.length?'btn-go':''}
+  rail.innerHTML=NAV.filter(n=>n[0]!=='new').map(n=>`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}">${n[1]}</button>`).join('')+`<button data-go="friends" class="${view==='friends'?'act':''}">Friends${reqIn.length?' ('+reqIn.length+')':''}</button>`+(isMod?`<button data-go="mod" class="${view==='mod'?'act':''}">Mod desk${R.filter(r=>r.status==='open').length?' ('+R.filter(r=>r.status==='open').length+')':''}</button>`:'')+'<button class="btn-go" data-new="post" style="margin-top:8px">Create post</button><button data-play="1" style="margin-top:4px">▶ Play LSC 3D</button>';
   bnav.innerHTML=NAV.map(n=>n[0]==='new'?`<button class="plus" data-new="post" aria-label="Create">+</button>`:`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}"><span class="ico" aria-hidden="true">${n[2]}</span>${n[1]}</button>`).join('');
 };
 const match=(...f)=>!q||f.join(' ').toLowerCase().includes(q);
@@ -282,9 +286,9 @@ const clanPage=c=>{if(!c)return '<button data-go="comms">← All clans</button><
 
 /* ---------- views ---------- */
 const render=()=>{if(!U||!me)return;nav();let h='';
-  if(view==='home'){const list=P.filter(vis).filter(byGame).filter(p=>match(p.by,p.game,p.text));
-    h=`<h1>Your feed</h1>${chips()}<button class="card" data-new="post" style="width:100%;text-align:left;display:flex;gap:10px;align-items:center;min-height:60px"><span class="av">${esc(ini(me.name))}</span><span class="meta">Post a pic, flyer or highlight</span></button>
-    ${list.map(postCard).join('')||'<div class="empty">No posts here yet. Be the first.</div>'}${P.length>=postLim?'<button data-more="1" style="width:100%">Load more</button>':''}`;}
+  if(view==='home'){if(!feedMode)feedMode=F.size?'friends':'everyone';const src=feedMode==='friends'?[...FP,...P.filter(p=>p.uid===U.uid&&!FP.some(x=>x.id===p.id))].sort((a,b)=>((b.at&&b.at.toMillis?b.at.toMillis():Date.now())-(a.at&&a.at.toMillis?a.at.toMillis():Date.now()))):P;const list=src.filter(vis).filter(byGame).filter(p=>match(p.by,p.game,p.text));
+    h=`<h1>Your feed</h1><div class="tabs" role="tablist" style="margin-top:6px"><button role="tab" data-feed="friends" class="${feedMode==='friends'?'act':''}">Friends</button><button role="tab" data-feed="everyone" class="${feedMode==='everyone'?'act':''}">Everyone</button></div>${chips()}<button class="card" data-new="post" style="width:100%;text-align:left;display:flex;gap:10px;align-items:center;min-height:60px"><span class="av">${esc(ini(me.name))}</span><span class="meta">Post a pic, flyer or highlight</span></button>
+    ${list.map(postCard).join('')||(feedMode==='friends'?(F.size?'<div class="empty">Your friends haven\'t posted yet.</div>':'<div class="empty">Add friends to fill this feed.<br><button data-go="friends" class="btn-go" style="margin-top:10px">Find people</button></div>'):'<div class="empty">No posts here yet. Be the first.</div>')}${feedMode==='everyone'&&P.length>=postLim?'<button data-more="1" style="width:100%">Load more</button>':''}`;}
   else if(view==='events'){const list=E.filter(vis).filter(byGame).filter(e=>match(e.title,e.game,e.host));
     h=`<h1>Events</h1><p class="sub">Tournaments, fight nights and meetups. Post your pics after.</p>${chips()}<button class="btn-go" data-new="event" style="width:100%;margin-bottom:14px">Create event</button>${list.map(eventCard).join('')||'<div class="empty">No events here yet.</div>'}`;}
   else if(view==='lfg'){const list=L.filter(vis).filter(byGame).filter(l=>match(l.by,l.game,l.text));
@@ -295,12 +299,13 @@ const render=()=>{if(!U||!me)return;nav();let h='';
     <button class="btn-go" data-newclan="1" style="width:100%;margin-bottom:14px">Start your own group</button><div id="clist">${clanList()}</div>`;}
   else if(view==='clan'){h=clanPage(K.find(c=>c.id===openClan))}
   else if(view==='mod'&&isMod){h=modDesk()}
+  else if(view==='friends'){h=friendsView()}
   else if(view==='user'&&viewUid!==U.uid){const m=userCache[viewUid];
     if(!m){h='<div class="empty">Loading gamer ID…</div>';db.collection('qs_users').doc(viewUid).get().then(d=>{userCache[viewUid]=d.exists?d.data():{name:'Unknown player',qid:'?',games:[]};render()}).catch(()=>{})}
-    else h=`<button data-go="home" style="margin-bottom:12px">← Back</button>${idCard(m,false)}<div class="acts">${blocked.has(viewUid)?`<button data-blk="${esc(viewUid)}" data-on="0">Unblock</button>`:`<button data-blk="${esc(viewUid)}" data-on="1">Block</button>`}<button data-rep="user:${esc(viewUid)}">Report player</button></div>${blocked.has(viewUid)?'<div class="empty">You blocked this player. Their posts are hidden from you.</div>':''}<h2 style="font:600 18px 'Chakra Petch';margin:18px 0 10px">Recent posts</h2>${blocked.has(viewUid)?'':P.filter(p=>p.uid===viewUid).map(postCard).join('')||'<div class="empty">No recent posts.</div>'}`;}
+    else h=`<button data-go="home" style="margin-bottom:12px">← Back</button>${idCard(m,false)}<div class="acts">${friendBtns(viewUid,m.name)}${blocked.has(viewUid)?`<button data-blk="${esc(viewUid)}" data-on="0">Unblock</button>`:`<button data-blk="${esc(viewUid)}" data-on="1">Block</button>`}<button data-rep="user:${esc(viewUid)}">Report player</button></div>${blocked.has(viewUid)?'<div class="empty">You blocked this player. Their posts are hidden from you.</div>':''}<h2 style="font:600 18px 'Chakra Petch';margin:18px 0 10px">Recent posts</h2>${blocked.has(viewUid)?'':P.filter(p=>p.uid===viewUid).map(postCard).join('')||'<div class="empty">No recent posts.</div>'}`;}
   else{view=view==='user'?'profile':view;const id=U.uid;
     const lists={Posts:P.filter(p=>p.uid===id).map(postCard),Pics:P.filter(p=>p.uid===id&&p.img).map(postCard),Events:E.filter(e=>e.uid===id).map(eventCard),LFG:L.filter(l=>l.uid===id).map(lfgCard)}[ptab];
-    h=`${idCard(me,true)}${isMod?'<button data-go="mod" class="btn-go" style="width:100%;margin-top:10px">Open mod desk</button>':''}${blocked.size?`<details class="card" style="margin-top:12px"><summary style="cursor:pointer">Blocked players (${blocked.size})</summary>${[...blocked].map(id=>`<div class="row" style="justify-content:space-between;margin-top:8px"><span>${esc(blockNames[id]||'Player')}</span><button data-blk="${esc(id)}" data-on="0">Unblock</button></div>`).join('')}</details>`:''}<div class="tabs" role="tablist">${['Posts','Pics','Events','LFG'].map(t=>`<button role="tab" data-pt="${t}" class="${ptab===t?'act':''}">${t}</button>`).join('')}</div>${lists.join('')||`<div class="empty">Nothing in ${ptab} yet.</div>`}`;}
+    h=`${idCard(me,true)}<button data-go="friends" style="width:100%;margin-top:10px">${F.size} ${F.size===1?'friend':'friends'}${reqIn.length?' · '+reqIn.length+' new '+(reqIn.length===1?'request':'requests'):''}</button>${isMod?'<button data-go="mod" class="btn-go" style="width:100%;margin-top:10px">Open mod desk</button>':''}${blocked.size?`<details class="card" style="margin-top:12px"><summary style="cursor:pointer">Blocked players (${blocked.size})</summary>${[...blocked].map(id=>`<div class="row" style="justify-content:space-between;margin-top:8px"><span>${esc(blockNames[id]||'Player')}</span><button data-blk="${esc(id)}" data-on="0">Unblock</button></div>`).join('')}</details>`:''}<div class="tabs" role="tablist">${['Posts','Pics','Events','LFG'].map(t=>`<button role="tab" data-pt="${t}" class="${ptab===t?'act':''}">${t}</button>`).join('')}</div>${lists.join('')||`<div class="empty">Nothing in ${ptab} yet.</div>`}`;}
   if(banned())h=`<div class="card" style="border-color:var(--coral)"><b style="color:var(--coral)">Your account is suspended ${banText()}.</b><p class="meta" style="margin:4px 0 0">You can look around, but you can't post, comment, join or create anything.${ban.reason?' Reason: '+esc(ban.reason):''}</p></div>`+h;
   main.innerHTML=h;};
 
@@ -369,6 +374,46 @@ const saveClan=async()=>{if(busy)return;const c=dc,err=$('err');
     openClan=id;view='clan';dc=null;sheet.classList.remove('open');render();scrollTo(0,0)}
   catch(e){console.warn(e);err.textContent=e&&e.code==='permission-denied'?'Not allowed. Pictures may be too big; try smaller ones.':'Couldn\'t save. Check your connection and try again.';btn.textContent='Try again'}
   busy=false};
+
+/* ---------- friends ---------- */
+const listenFriendPosts=()=>{fpSubs.forEach(f=>f());fpSubs=[];const ids=[...F].slice(0,90);const chunks=[];for(let i=0;i<ids.length;i+=30)chunks.push(ids.slice(i,i+30));
+  const parts=chunks.map(()=>[]);
+  chunks.forEach((ch,i)=>fpSubs.push(db.collection('qs_posts').where('uid','in',ch).orderBy('at','desc').limit(30).onSnapshot(s=>{parts[i]=s.docs.map(d=>({id:d.id,...d.data()}));FP=[].concat(...parts);softRender()},e=>{console.warn('friends feed',e&&e.message)})));
+  if(!chunks.length){FP=[];}};
+const rel=uid=>F.has(uid)?'friend':reqOut.some(r=>r.to===uid)?'sent':reqIn.some(r=>r.from===uid)?'incoming':'none';
+const friendBtns=(uid,name)=>{if(!U||uid===U.uid||blocked.has(uid))return '';const r=rel(uid),n=esc(name||'');
+  if(r==='friend')return `<button class="on" data-unfriend="${esc(uid)}">Friends ✓</button>`;
+  if(r==='sent')return `<button data-cancelreq="${esc(uid)}">Cancel request</button>`;
+  if(r==='incoming')return `<button class="btn-go" data-accept="${esc(uid)}">Accept</button><button data-decline="${esc(uid)}">Decline</button>`;
+  return `<button class="btn-go" data-addf="${esc(uid)}" data-n="${n}">Add friend</button>`};
+const sendReq=async(uid,name)=>{if(banned()){toast('Your account is suspended '+banText()+'.');return}if(uid===U.uid||F.has(uid))return;
+  if(reqIn.some(r=>r.from===uid)){await acceptReq(uid);return}
+  try{await db.collection('qs_freq').doc(U.uid+'_'+uid).set({from:U.uid,to:uid,fromName:me.name,toName:String(name||'Player').slice(0,24),at:TS()});toast('Friend request sent.')}catch(e){e&&e.code==='permission-denied'?toast('You can\'t send this player a request.'):fail(e)}};
+const acceptReq=async uid=>{const r=reqIn.find(x=>x.from===uid);if(!r)return;
+  try{const theirs=db.collection('qs_friends').doc(uid),mine=db.collection('qs_friends').doc(U.uid);const td=await theirs.get();const b=db.batch();
+    b.set(mine,{ids:FV.arrayUnion(uid),names:{[uid]:String(r.fromName||'Player').slice(0,24)}},{merge:true});
+    if(td.exists)b.update(theirs,{ids:FV.arrayUnion(U.uid),['names.'+U.uid]:me.name});else b.set(theirs,{ids:[U.uid],names:{[U.uid]:me.name}});
+    b.delete(db.collection('qs_freq').doc(r.id));await b.commit();toast('You and '+r.fromName+' are now friends.')}catch(e){fail(e)}};
+const declineReq=uid=>{const r=reqIn.find(x=>x.from===uid);if(r)db.collection('qs_freq').doc(r.id).delete().catch(fail)};
+const cancelReq=uid=>{const r=reqOut.find(x=>x.to===uid);if(r)db.collection('qs_freq').doc(r.id).delete().catch(fail)};
+const unfriend=async(uid,quiet)=>{try{const theirs=db.collection('qs_friends').doc(uid),td=await theirs.get();const b=db.batch();
+    b.set(db.collection('qs_friends').doc(U.uid),{ids:FV.arrayRemove(uid),names:{[uid]:FV.delete()}},{merge:true});
+    if(td.exists&&(td.data().ids||[]).includes(U.uid))b.update(theirs,{ids:FV.arrayRemove(U.uid),['names.'+U.uid]:FV.delete()});
+    await b.commit();if(!quiet)toast('Unfriended.')}catch(e){fail(e)}};
+const loadPymk=async()=>{pymk=[];const seen=new Set([U.uid,...F,...blocked,...reqOut.map(r=>r.to),...reqIn.map(r=>r.from)]);const why={};
+  K.filter(c=>(c.members||[]).includes(U.uid)).forEach(c=>(c.members||[]).forEach(id=>{if(!seen.has(id)&&!why[id])why[id]='In '+c.name}));
+  E.filter(e=>(e.going||[]).includes(U.uid)).forEach(e=>(e.going||[]).forEach(id=>{if(!seen.has(id)&&!why[id])why[id]='Going to '+e.title}));
+  const ids=Object.keys(why).slice(0,12);
+  const got=await Promise.all(ids.map(id=>userCache[id]?Promise.resolve(userCache[id]):db.collection('qs_users').doc(id).get().then(d=>d.exists?(userCache[id]=d.data()):null).catch(()=>null)));
+  pymk=ids.map((id,i)=>got[i]&&{id,name:got[i].name,qid:got[i].qid,main:got[i].main,why:why[id]}).filter(Boolean);softRender()};
+const personRow=(id,name,sub,btns)=>`<article class="card"><div class="row">${who(id,name)}<div class="meta">${esc(sub||'')}</div></div></button><div class="acts" style="margin:0">${btns}</div></div></article>`;
+const friendsView=()=>{const tabs=[['Requests',reqIn.length],['Friends',F.size],['Sent',reqOut.length],['Find people',0]];let body='';
+  if(ftab==='Requests')body=reqIn.map(r=>personRow(r.from,r.fromName,'Wants to be friends · '+ago(r.at),friendBtns(r.from,r.fromName))).join('')||'<div class="empty">No friend requests right now.</div>';
+  else if(ftab==='Friends')body=[...F].filter(id=>!blocked.has(id)).map(id=>personRow(id,Fn[id]||'Player','',`<button data-user="${esc(id)}">View ID</button>`)).join('')||'<div class="empty">No friends yet. Check Find people.</div>';
+  else if(ftab==='Sent')body=reqOut.map(r=>personRow(r.to,r.toName,'Request sent · '+ago(r.at),friendBtns(r.to,r.toName))).join('')||'<div class="empty">No pending requests you sent.</div>';
+  else{if(pymk===null){loadPymk();body='<div class="empty">Looking for people you may know…</div>'}
+    else body=(pymk.filter(p=>rel(p.id)!=='friend').map(p=>personRow(p.id,p.name,p.why,friendBtns(p.id,p.name))).join('')||'<div class="empty">Join clans and RSVP to events to find people here.</div>')+'<p class="meta" style="margin-top:4px">Tip: tap anyone\'s name in the feed to open their gamer ID and add them.</p>';}
+  return `<h1>Friends</h1><p class="sub">Friends' posts show up in your Friends feed.</p><div class="tabs" role="tablist">${tabs.map(([t,n])=>`<button role="tab" data-ftab="${t}" class="${ftab===t?'act':''}">${t}${n?' ('+n+')':''}</button>`).join('')}</div>${body}`};
 
 /* ---------- reports ---------- */
 const REASONS=['Spam or scam','Harassment or bullying','Hate speech','Sexual content','Violence or threats','Cheating or impersonation','Something else'];
@@ -445,7 +490,7 @@ const togglePics=id=>{if(phSubs[id]){phSubs[id]();delete phSubs[id];render();ret
 const toggleCmts=id=>{if(cmtSubs[id]){cmtSubs[id]();delete cmtSubs[id];render();return}
   cmtSubs[id]=db.collection('qs_posts').doc(id).collection('cmts').orderBy('at','asc').limit(60).onSnapshot(s=>{C[id]=s.docs.map(d=>({id:d.id,...d.data()}));softRender()},()=>{});render()};
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||!U)return;const d=t.dataset;
-  if(!d.del&&delArm){delArm=''}
+  if(!d.del&&!d.unfriend&&delArm){delArm=''}
   if(d.play)openPlay();
   else if(d.exitplay)closePlay();
   else if(d.go){view=d.go;filter='All';try{lastHash=view;location.hash=view}catch(x){}render();scrollTo(0,0)}
@@ -477,6 +522,13 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
   else if(d.sx){dc.sections.splice(+d.sx,1);clanSheet()}
   else if(d.su!==undefined||d.sd!==undefined){const i=+(d.su??d.sd),j=d.su!==undefined?i-1:i+1,a=dc.sections;if(j>=0&&j<a.length){[a[i],a[j]]=[a[j],a[i]];clanSheet()}}
   else if(d.csave)saveClan();
+  else if(d.feed){feedMode=d.feed;render()}
+  else if(d.ftab){ftab=d.ftab;if(d.ftab==='Find people')pymk=null;render()}
+  else if(d.addf)sendReq(d.addf,d.n);
+  else if(d.accept)acceptReq(d.accept);
+  else if(d.decline)declineReq(d.decline);
+  else if(d.cancelreq)cancelReq(d.cancelreq);
+  else if(d.unfriend){if(delArm!=='uf:'+d.unfriend){delArm='uf:'+d.unfriend;t.textContent='Tap again to unfriend';return}delArm='';unfriend(d.unfriend)}
   else if(d.rep){if(banned()){toast('Your account is suspended '+banText()+'.');return}openReport(d.rep)}
   else if(d.sendrep)sendReport();
   else if(d.blk){const nm=(userCache[d.blk]||{}).name||blockNames[d.blk];setBlock(d.blk,nm,d.on==='1')}

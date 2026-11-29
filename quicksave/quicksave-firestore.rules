@@ -107,4 +107,24 @@
       allow list: if qsMod();
       allow write: if isOwner();
     }
+
+    // Friends: your list is yours. Someone else can only add themselves after you sent them a request, or remove themselves.
+    match /qs_friends/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && me() == uid && (request.resource == null || qsN().get('ids', []).size() <= 1000);
+      allow create: if signedIn() && me() != uid && qsOk() && qsN().ids == [me()] && qsN().names.keys().hasOnly([me()])
+        && exists(/databases/$(database)/documents/qs_freq/$(uid + '_' + request.auth.uid));
+      allow update: if signedIn() && me() != uid && qsKeys().hasOnly(['ids', 'names']) && qsSelf('ids')
+        && qsN().get('names', {}).diff(qsO().get('names', {})).affectedKeys().hasOnly([request.auth.uid])
+        && (!(request.auth.uid in qsN().ids) || (qsOk() && exists(/databases/$(database)/documents/qs_freq/$(uid + '_' + request.auth.uid))));
+    }
+
+    // Friend requests: sent as yourself, never to someone who blocked you; either side can remove one.
+    match /qs_freq/{id} {
+      allow read, delete: if signedIn() && (resource.data.from == me() || resource.data.to == me());
+      allow create: if signedIn() && qsOk() && qsN().from == me() && qsN().to != me() && id == me() + '_' + qsN().to
+        && qsStr(qsN().fromName, 24) && qsStr(qsN().toName, 24)
+        && !(exists(/databases/$(database)/documents/qs_blocks/$(qsN().to))
+             && request.auth.uid in get(/databases/$(database)/documents/qs_blocks/$(qsN().to)).data.get('ids', []));
+    }
     // ================= end QUICK SAVE =================
