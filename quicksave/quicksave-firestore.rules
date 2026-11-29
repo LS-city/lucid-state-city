@@ -127,4 +127,12 @@
         && !(exists(/databases/$(database)/documents/qs_blocks/$(qsN().to))
              && request.auth.uid in get(/databases/$(database)/documents/qs_blocks/$(qsN().to)).data.get('ids', []));
     }
+
+    // Gamer ID banner and card background (kept apart so profile lists stay light).
+    match /qs_users/{uid}/look/{x} {
+      allow read: if signedIn();
+      allow delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid && qsOk() && qsN().keys().hasOnly(['bg', 'banner'])
+        && qsStr(qsN().get('bg', ''), 600000) && qsStr(qsN().get('banner', ''), 350000);
+    }
     // ================= end QUICK SAVE =================

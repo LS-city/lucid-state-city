@@ -139,7 +139,7 @@ const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldVa
 
 let U=null,me=null,admin=false;
 let P=[],E=[],L=[],K=[],postLim=20,subs=[],cmtSubs={},C={},phSubs={},PH={},bgCache={},userCache={};
-let fpFallback=false,F=new Set(),Fn={},reqIn=[],reqOut=[],FP=[],fpSubs=[],feedMode='',ftab='Requests',pymk=null;
+let lookCache={},dLook=null,fpFallback=false,F=new Set(),Fn={},reqIn=[],reqOut=[],FP=[],fpSubs=[],feedMode='',ftab='Requests',pymk=null;
 let blocked=new Set(),blockNames={},isMod=false,ban=null,R=[],B=[],M=[],modTab='Reports',safeSubs=[];
 let view='home',filter='All',ptab='Posts',q='',cg='All',cq='',openClan='',viewUid='',delArm='',pending=false;
 try{const h=location.hash.slice(1);if(['home','events','lfg','comms','profile'].includes(h))view=h}catch(e){}
@@ -249,7 +249,8 @@ const lfgCard=l=>{const j=l.joined||[],f=1+j.length,inn=U&&j.includes(U.uid),own
   <div class="acts">${own?'':`<button data-rep="lfg:${l.id}">Report</button>`}${delBtn('lfg',l)}</div>
 </article>`};
 
-const idCard=(m,own)=>{const tw=String(m.twitch||'').replace(/[^\w]/g,''),yt=String(m.youtube||'').replace(/[^\w.-]/g,'');return `<section class="id" aria-label="Gamer ID card">
+const getLook=uid=>{if(!(uid in lookCache)){lookCache[uid]={};db.collection('qs_users').doc(uid).collection('look').doc('main').get().then(d=>{lookCache[uid]=d.exists?d.data():{};softRender()}).catch(()=>{})}return lookCache[uid]};
+const idCard=(m,own,uid)=>{const lk=getLook(uid||U.uid),bgi=okImg(lk.bg),bni=okImg(lk.banner);const tw=String(m.twitch||'').replace(/[^\w]/g,''),yt=String(m.youtube||'').replace(/[^\w.-]/g,'');return `${bni?`<img src="${bni}" alt="${esc(m.name)}'s banner" style="display:block;width:100%;aspect-ratio:3/1;object-fit:cover;border-radius:16px 16px 0 0;border:1.5px solid var(--teal);border-bottom:0">`:''}<section class="id" aria-label="Gamer ID card" style="${bni?'border-radius:0 0 16px 16px;':''}${bgi?`background:linear-gradient(color-mix(in srgb,var(--panel) 72%,transparent),color-mix(in srgb,var(--panel) 88%,transparent)),url(${bgi}) center/cover;`:''}">
   <div class="idhead"><span>GAMER ID</span><span>#${esc(m.qid)}</span></div>
   <div class="row" style="gap:14px"><div class="big">${esc(ini(m.name))}</div><div><div style="font:600 24px/1.1 'Chakra Petch',sans-serif">${esc(m.name)}</div><div class="meta">${esc(m.tagline)}</div>${m.team?`<div style="color:var(--teal);font-size:14px;margin-top:4px">◎ ${esc(m.team)}</div>`:''}</div></div>
   <div class="stats"><div class="stat"><span>Main game</span><b>${esc(m.main)}</b></div><div class="stat"><span>Rank</span><b>${esc(m.rank||'Unranked')}</b></div><div class="stat"><span>Main character</span><b>${esc(m.char||'None yet')}</b></div><div class="stat"><span>Platform</span><b>${esc(m.platform)}</b></div></div>
@@ -302,10 +303,10 @@ const render=()=>{if(!U||!me)return;nav();let h='';
   else if(view==='friends'){h=friendsView()}
   else if(view==='user'&&viewUid!==U.uid){const m=userCache[viewUid];
     if(!m){h='<div class="empty">Loading gamer ID…</div>';db.collection('qs_users').doc(viewUid).get().then(d=>{userCache[viewUid]=d.exists?d.data():{name:'Unknown player',qid:'?',games:[]};render()}).catch(()=>{})}
-    else h=`<button data-go="home" style="margin-bottom:12px">← Back</button>${idCard(m,false)}<div class="acts">${friendBtns(viewUid,m.name)}${blocked.has(viewUid)?`<button data-blk="${esc(viewUid)}" data-on="0">Unblock</button>`:`<button data-blk="${esc(viewUid)}" data-on="1">Block</button>`}<button data-rep="user:${esc(viewUid)}">Report player</button></div>${blocked.has(viewUid)?'<div class="empty">You blocked this player. Their posts are hidden from you.</div>':''}<h2 style="font:600 18px 'Chakra Petch';margin:18px 0 10px">Recent posts</h2>${blocked.has(viewUid)?'':P.filter(p=>p.uid===viewUid).map(postCard).join('')||'<div class="empty">No recent posts.</div>'}`;}
+    else h=`<button data-go="home" style="margin-bottom:12px">← Back</button>${idCard(m,false,viewUid)}<div class="acts">${friendBtns(viewUid,m.name)}${blocked.has(viewUid)?`<button data-blk="${esc(viewUid)}" data-on="0">Unblock</button>`:`<button data-blk="${esc(viewUid)}" data-on="1">Block</button>`}<button data-rep="user:${esc(viewUid)}">Report player</button></div>${blocked.has(viewUid)?'<div class="empty">You blocked this player. Their posts are hidden from you.</div>':''}<h2 style="font:600 18px 'Chakra Petch';margin:18px 0 10px">Recent posts</h2>${blocked.has(viewUid)?'':P.filter(p=>p.uid===viewUid).map(postCard).join('')||'<div class="empty">No recent posts.</div>'}`;}
   else{view=view==='user'?'profile':view;const id=U.uid;
     const lists={Posts:P.filter(p=>p.uid===id).map(postCard),Pics:P.filter(p=>p.uid===id&&p.img).map(postCard),Events:E.filter(e=>e.uid===id).map(eventCard),LFG:L.filter(l=>l.uid===id).map(lfgCard)}[ptab];
-    h=`${idCard(me,true)}<button data-go="friends" style="width:100%;margin-top:10px">${F.size} ${F.size===1?'friend':'friends'}${reqIn.length?' · '+reqIn.length+' new '+(reqIn.length===1?'request':'requests'):''}</button>${isMod?'<button data-go="mod" class="btn-go" style="width:100%;margin-top:10px">Open mod desk</button>':''}${blocked.size?`<details class="card" style="margin-top:12px"><summary style="cursor:pointer">Blocked players (${blocked.size})</summary>${[...blocked].map(id=>`<div class="row" style="justify-content:space-between;margin-top:8px"><span>${esc(blockNames[id]||'Player')}</span><button data-blk="${esc(id)}" data-on="0">Unblock</button></div>`).join('')}</details>`:''}<div class="tabs" role="tablist">${['Posts','Pics','Events','LFG'].map(t=>`<button role="tab" data-pt="${t}" class="${ptab===t?'act':''}">${t}</button>`).join('')}</div>${lists.join('')||`<div class="empty">Nothing in ${ptab} yet.</div>`}`;}
+    h=`${idCard(me,true,U.uid)}<button data-go="friends" style="width:100%;margin-top:10px">${F.size} ${F.size===1?'friend':'friends'}${reqIn.length?' · '+reqIn.length+' new '+(reqIn.length===1?'request':'requests'):''}</button>${isMod?'<button data-go="mod" class="btn-go" style="width:100%;margin-top:10px">Open mod desk</button>':''}${blocked.size?`<details class="card" style="margin-top:12px"><summary style="cursor:pointer">Blocked players (${blocked.size})</summary>${[...blocked].map(id=>`<div class="row" style="justify-content:space-between;margin-top:8px"><span>${esc(blockNames[id]||'Player')}</span><button data-blk="${esc(id)}" data-on="0">Unblock</button></div>`).join('')}</details>`:''}<div class="tabs" role="tablist">${['Posts','Pics','Events','LFG'].map(t=>`<button role="tab" data-pt="${t}" class="${ptab===t?'act':''}">${t}</button>`).join('')}</div>${lists.join('')||`<div class="empty">Nothing in ${ptab} yet.</div>`}`;}
   if(banned())h=`<div class="card" style="border-color:var(--coral)"><b style="color:var(--coral)">Your account is suspended ${banText()}.</b><p class="meta" style="margin:4px 0 0">You can look around, but you can't post, comment, join or create anything.${ban.reason?' Reason: '+esc(ban.reason):''}</p></div>`+h;
   main.innerHTML=h;};
 
@@ -315,11 +316,12 @@ const shrink=(file,max=1000,qual=.72,cap=600000)=>new Promise((res,rej)=>{if(!/^
 /* ---------- create / edit sheets ---------- */
 let draftImg='',mode='post',dc=null,firstRun=false;
 const gameOpts=sel=>GAMES.map(g=>`<option ${g===sel?'selected':''}>${esc(g)}</option>`).join('');
-const openSheet=(md,first)=>{if(banned()&&md!=='edit'){toast('Your account is suspended '+banText()+'.');return}mode=md;draftImg='';firstRun=!!first;const m=me;let f='';
+const openSheet=(md,first)=>{if(md==='edit')dLook={...getLook(U.uid),touched:null};if(banned()&&md!=='edit'){toast('Your account is suspended '+banText()+'.');return}mode=md;draftImg='';firstRun=!!first;const m=me;let f='';
   if(md==='edit'){f=`<h2 id="shT" style="margin:0 0 6px;font-family:'Chakra Petch'">${first?'Make your gamer ID':'Edit my ID'}</h2>${first?'<p class="meta" style="margin:0">This is what other players see. You can change it any time.</p>':''}
     ${[['name','Gamer name',24],['tagline','Tagline',60],['team','Team',30],['rank','Rank',30],['char','Main character',30],['platform','Platform',20],['twitch','Twitch username',30],['youtube','YouTube handle',40],['discord','Discord name',40]].map(([k,l,n])=>`<label for="f-${k}">${l}</label><input id="f-${k}" maxlength="${n}" value="${esc(m[k])}">`).join('')}
     <label for="f-main">Main game</label><select id="f-main">${gameOpts(m.main)}</select>
-    <label for="f-games">Other games (comma separated)</label><input id="f-games" maxlength="200" value="${esc((m.games||[]).join(', '))}">`;}
+    <label for="f-games">Other games (comma separated)</label><input id="f-games" maxlength="200" value="${esc((m.games||[]).join(', '))}">
+    ${[['banner','Banner','Wide picture across the top of your ID'],['bg','Card background','Shows behind your ID card']].map(([k,l,h])=>`<label>${l}</label><p class="meta" style="margin:0 0 6px">${h}</p><div class="row"><img id="lp-${k}" alt="" style="width:120px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)" ${okImg(dLook[k])?`src="${dLook[k]}"`:'hidden'}><label class="addph" style="aspect-ratio:auto;height:44px;flex:1;margin:0">Upload ${l.toLowerCase()}<input type="file" accept="image/*" hidden data-li="${k}"></label><button type="button" data-lrm="${k}" ${okImg(dLook[k])?'':'hidden'}>Remove</button></div>`).join('')}`;}
   else{f=`<h2 id="shT" style="margin:0 0 10px;font-family:'Chakra Petch'">Create</h2>
     <div class="seg">${[['post','Post'],['event','Event'],['lfg','LFG']].map(([k,l])=>`<button data-mode="${k}" class="${md===k?'on':''}">${l}</button>`).join('')}</div>
     <label for="f-game">Game</label><select id="f-game">${gameOpts(filter==='All'?m.main:filter)}</select>
@@ -335,7 +337,9 @@ let busy=false;
 const submit=async()=>{if(busy)return;const err=$('err'),btn=shBody.querySelector('[data-submit]');const go=async fn=>{busy=true;btn.textContent='Saving…';try{await fn();firstRun=false;closeSheet();render();scrollTo(0,0)}catch(e){err.textContent=e&&e.code==='permission-denied'?'Not allowed. Your text or picture may be too long.':'Couldn\'t save. Check your connection and try again.';console.warn(e);btn.textContent='Try again'}busy=false};
   if(mode==='edit'){if(!v('f-name')){err.textContent='Enter a gamer name.';return}
     const nm={...me};['name','tagline','team','rank','char','platform','twitch','youtube','discord'].forEach(k=>nm[k]=v('f-'+k));nm.main=v('f-main');nm.games=v('f-games').split(',').map(s=>s.trim()).filter(Boolean).slice(0,12);nm.at=TS();
-    await go(async()=>{await db.collection('qs_users').doc(U.uid).set(nm);me=nm;userCache[U.uid]=nm});}
+    await go(async()=>{await db.collection('qs_users').doc(U.uid).set(nm);me=nm;userCache[U.uid]=nm;
+      const old=lookCache[U.uid]||{},nl={bg:dLook.touched&&'bg' in dLook.touched?dLook.bg||'':old.bg||'',banner:dLook.touched&&'banner' in dLook.touched?dLook.banner||'':old.banner||''};
+      if(dLook.touched&&(nl.bg!==(old.bg||'')||nl.banner!==(old.banner||''))){const ref=db.collection('qs_users').doc(U.uid).collection('look').doc('main');if(nl.bg||nl.banner)await ref.set(nl);else await ref.delete();lookCache[U.uid]=nl}});}
   else if(mode==='post'){if(!v('f-text')&&!draftImg){err.textContent='Add some text or a picture first.';return}
     await go(()=>db.collection('qs_posts').add({uid:U.uid,by:me.name,game:v('f-game'),text:v('f-text'),img:draftImg,likes:[],nc:0,at:TS()}).then(()=>{view='home'}));}
   else if(mode==='event'){if(!v('f-title')||!v('f-when')){err.textContent='Enter an event name and when it is.';return}
@@ -522,6 +526,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
   else if(d.sx){dc.sections.splice(+d.sx,1);clanSheet()}
   else if(d.su!==undefined||d.sd!==undefined){const i=+(d.su??d.sd),j=d.su!==undefined?i-1:i+1,a=dc.sections;if(j>=0&&j<a.length){[a[i],a[j]]=[a[j],a[i]];clanSheet()}}
   else if(d.csave)saveClan();
+  else if(d.lrm){dLook.touched={...dLook.touched,[d.lrm]:1};dLook[d.lrm]='';const im=$('lp-'+d.lrm);im.hidden=true;im.removeAttribute('src');t.hidden=true}
   else if(d.feed){feedMode=d.feed;render()}
   else if(d.ftab){ftab=d.ftab;if(d.ftab==='Find people')pymk=null;render()}
   else if(d.addf)sendReq(d.addf,d.n);
@@ -545,6 +550,7 @@ document.addEventListener('submit',async e=>{const f=e.target;if(f.id==='addmod'
   try{await db.collection('qs_posts').doc(pid).collection('cmts').add({uid:U.uid,by:me.name,t,at:TS()});await db.collection('qs_posts').doc(pid).update({nc:FV.increment(1)})}catch(x){fail(x)}});
 document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='f-img'&&t.files[0]){try{draftImg=await shrink(t.files[0]);const p=$('prev');p.src=draftImg;p.hidden=false}catch(x){$('err').textContent='That picture couldn\'t be loaded. Try another.'}}
+  if(dLook&&t.dataset.li&&t.files[0]){const k=t.dataset.li;try{dLook.touched={...dLook.touched,[k]:1};dLook[k]=await shrink(t.files[0],k==='banner'?1000:1000,k==='banner'?.65:.68,k==='banner'?320000:450000);const im=$('lp-'+k);im.src=dLook[k];im.hidden=false;shBody.querySelector('[data-lrm='+k+']').hidden=false}catch(x){$('err').textContent='That picture couldn\'t be loaded. Try another.'}}
   if(dc&&t.dataset.ci&&t.files[0]){const k=t.dataset.ci;try{dc[k]=await shrink(t.files[0],k==='avatar'?320:k==='banner'?1000:1200,k==='banner'?.65:.7,k==='avatar'?120000:k==='banner'?320000:600000);clanSheet()}catch(x){$('err').textContent='That picture couldn\'t be loaded. Try another.'}}
   if(dc&&t.dataset.k==='kindSel'){dc.kind=t.value;clanSheet()}
   if(t.dataset.ph){const id=t.dataset.ph;let n=0;toast('Uploading pics…');for(const f of [...t.files].slice(0,6)){try{const img=await shrink(f);await db.collection('qs_events').doc(id).collection('photos').add({uid:U.uid,img,at:TS()});await db.collection('qs_events').doc(id).update({np:FV.increment(1)});n++}catch(x){console.warn(x)}}toast(n?n+(n===1?' pic added':' pics added'):'Couldn\'t add those pics.')}
