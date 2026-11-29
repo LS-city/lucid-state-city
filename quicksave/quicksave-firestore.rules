@@ -84,7 +84,8 @@
 
     // Blocks: each player's private block list.
     match /qs_blocks/{uid} {
-      allow read, write: if signedIn() && me() == uid && (request.resource == null || qsN().get('ids', []).size() <= 500);
+      allow read, delete: if signedIn() && me() == uid;
+      allow create, update: if signedIn() && me() == uid && qsN().get('ids', []).size() <= 500;
     }
 
     // Reports: anyone signed in can file one as themselves; only staff can read or handle them.
