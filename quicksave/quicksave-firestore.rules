@@ -22,7 +22,7 @@
     match /qs_users/{uid} {
       allow read: if signedIn();
       allow write: if signedIn() && me() == uid && qsN().size() <= 16 && qsStr(qsN().name, 24) && qsN().name.size() > 0
-        && qsStr(qsN().get('tagline', ''), 60) && qsN().get('games', []).size() <= 12 && qsStr(qsN().get('pic', ''), 40000);
+        && qsStr(qsN().get('tagline', ''), 60) && qsN().get('games', []).size() <= 12 && qsStr(qsN().get('pic', ''), 40000) && qsN().get('card', {}).size() <= 2;
     }
 
     // Feed posts, with likes and comments.
@@ -68,12 +68,13 @@
       allow read: if signedIn();
       allow create: if signedIn() && qsOk() && qsN().owner == me() && qsN().members == [me()] && qsStr(qsN().name, 40) && qsN().name.size() > 0
         && qsStr(qsN().kind, 20) && qsStr(qsN().about, 600) && qsStr(qsN().avatar, 150000) && qsStr(qsN().banner, 350000)
-        && qsN().sections.size() <= 12;
+        && qsN().sections.size() <= 12 && qsN().get('badge', {}).size() <= 3;
       allow update: if signedIn() && qsOk() && (
         (qsKeys().hasOnly(['members']) && qsSelf('members') && qsO().owner != me())
-        || (qsO().owner == me() && qsKeys().hasOnly(['name', 'kind', 'genre', 'game', 'about', 'avatar', 'banner', 'sections'])
+        || (qsO().owner == me() && qsKeys().hasOnly(['name', 'kind', 'genre', 'game', 'about', 'avatar', 'banner', 'sections', 'badge'])
             && qsStr(qsN().name, 40) && qsN().name.size() > 0 && qsStr(qsN().kind, 20) && qsStr(qsN().about, 600)
-            && qsStr(qsN().avatar, 150000) && qsStr(qsN().banner, 350000) && qsN().sections.size() <= 12));
+            && qsStr(qsN().avatar, 150000) && qsStr(qsN().banner, 350000) && qsN().sections.size() <= 12
+            && qsN().get('badge', {}).size() <= 3));
       allow delete: if signedIn() && (qsO().owner == me() || qsMod());
       match /bg/{x} {
         allow read: if signedIn();
@@ -134,5 +135,36 @@
       allow delete: if signedIn() && me() == uid;
       allow create, update: if signedIn() && me() == uid && qsOk() && qsN().keys().hasOnly(['bg', 'banner'])
         && qsStr(qsN().get('bg', ''), 600000) && qsStr(qsN().get('banner', ''), 350000);
+    }
+
+    // Wars: group wars and 1v1 challenges. A challenger posts; a group leader (or player) accepts;
+    // both sides report the winner; a win only counts when both agree. Staff settle disputes.
+    function qsLeads(cid) { return get(/databases/$(database)/documents/qs_clans/$(cid)).data.owner == request.auth.uid; }
+    function qsOnlyMyPick() {
+      return (qsO().aOwner == me() && qsN().get('bPick', '') == qsO().get('bPick', ''))
+          || (qsO().bOwner == me() && qsN().get('aPick', '') == qsO().get('aPick', ''));
+    }
+    match /qs_wars/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && qsOk() && qsN().status == 'open' && qsN().aOwner == me()
+        && qsN().type in ['clan', 'player'] && !('bId' in qsN()) && !('winner' in qsN())
+        && qsStr(qsN().title, 80) && qsStr(qsN().when, 60) && qsStr(qsN().game, 40) && qsStr(qsN().format, 40) && qsStr(qsN().details, 600)
+        && qsStr(qsN().aName, 40) && (qsN().type == 'player' ? qsN().aId == me() : qsLeads(qsN().aId));
+      allow update: if signedIn() && (qsMod() || (qsOk() && (
+        (qsO().status == 'open' && qsN().status == 'set' && qsN().bOwner == me() && qsO().aOwner != me()
+          && qsKeys().hasOnly(['status', 'bId', 'bName', 'bOwner', 'bBadge']) && qsStr(qsN().bName, 40) && qsN().bId != qsO().aId
+          && (qsO().type == 'player' ? qsN().bId == me() : qsLeads(qsN().bId)))
+        || (qsO().status == 'set' && qsO().aOwner == me() && qsKeys().hasOnly(['aPick']) && qsN().aPick in ['a', 'b'])
+        || (qsO().status == 'set' && qsO().bOwner == me() && qsKeys().hasOnly(['bPick']) && qsN().bPick in ['a', 'b'])
+        || (qsO().status == 'set' && qsOnlyMyPick() && qsN().status == 'disputed'
+          && qsKeys().hasOnly(['aPick', 'bPick', 'status']) && qsN().aPick in ['a', 'b'] && qsN().bPick in ['a', 'b'] && qsN().aPick != qsN().bPick)
+        || (qsO().status == 'set' && qsOnlyMyPick() && qsN().status == 'done'
+          && qsKeys().hasOnly(['aPick', 'bPick', 'status', 'winner', 'winId', 'winName', 'winMembers'])
+          && qsN().aPick == qsN().bPick && qsN().winner == qsN().aPick && qsN().winner in ['a', 'b']
+          && qsN().winId == (qsN().winner == 'a' ? qsO().aId : qsO().bId)
+          && qsN().winName == (qsN().winner == 'a' ? qsO().aName : qsO().bName)
+          && (qsO().type == 'player' ? qsN().winMembers == [qsN().winId]
+              : qsN().winMembers == get(/databases/$(database)/documents/qs_clans/$(qsN().winId)).data.members)))));
+      allow delete: if signedIn() && ((qsO().aOwner == me() && qsO().status == 'open') || qsMod());
     }
     // ================= end QUICK SAVE =================
