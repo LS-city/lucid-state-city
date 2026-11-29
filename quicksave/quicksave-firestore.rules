@@ -22,7 +22,7 @@
     match /qs_users/{uid} {
       allow read: if signedIn();
       allow write: if signedIn() && me() == uid && qsN().size() <= 16 && qsStr(qsN().name, 24) && qsN().name.size() > 0
-        && qsStr(qsN().get('tagline', ''), 60) && qsN().get('games', []).size() <= 12;
+        && qsStr(qsN().get('tagline', ''), 60) && qsN().get('games', []).size() <= 12 && qsStr(qsN().get('pic', ''), 40000);
     }
 
     // Feed posts, with likes and comments.
