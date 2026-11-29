@@ -139,7 +139,7 @@ const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldVa
 
 let U=null,me=null,admin=false;
 let P=[],E=[],L=[],K=[],postLim=20,subs=[],cmtSubs={},C={},phSubs={},PH={},bgCache={},userCache={};
-let F=new Set(),Fn={},reqIn=[],reqOut=[],FP=[],fpSubs=[],feedMode='',ftab='Requests',pymk=null;
+let fpFallback=false,F=new Set(),Fn={},reqIn=[],reqOut=[],FP=[],fpSubs=[],feedMode='',ftab='Requests',pymk=null;
 let blocked=new Set(),blockNames={},isMod=false,ban=null,R=[],B=[],M=[],modTab='Reports',safeSubs=[];
 let view='home',filter='All',ptab='Posts',q='',cg='All',cq='',openClan='',viewUid='',delArm='',pending=false;
 try{const h=location.hash.slice(1);if(['home','events','lfg','comms','profile'].includes(h))view=h}catch(e){}
@@ -286,7 +286,7 @@ const clanPage=c=>{if(!c)return '<button data-go="comms">← All clans</button><
 
 /* ---------- views ---------- */
 const render=()=>{if(!U||!me)return;nav();let h='';
-  if(view==='home'){if(!feedMode)feedMode=F.size?'friends':'everyone';const src=feedMode==='friends'?[...FP,...P.filter(p=>p.uid===U.uid&&!FP.some(x=>x.id===p.id))].sort((a,b)=>((b.at&&b.at.toMillis?b.at.toMillis():Date.now())-(a.at&&a.at.toMillis?a.at.toMillis():Date.now()))):P;const list=src.filter(vis).filter(byGame).filter(p=>match(p.by,p.game,p.text));
+  if(view==='home'){if(!feedMode)feedMode=F.size?'friends':'everyone';const src=feedMode==='friends'?(fpFallback?P.filter(p=>F.has(p.uid)||p.uid===U.uid):[...FP,...P.filter(p=>p.uid===U.uid&&!FP.some(x=>x.id===p.id))].sort((a,b)=>((b.at&&b.at.toMillis?b.at.toMillis():Date.now())-(a.at&&a.at.toMillis?a.at.toMillis():Date.now())))):P;const list=src.filter(vis).filter(byGame).filter(p=>match(p.by,p.game,p.text));
     h=`<h1>Your feed</h1><div class="tabs" role="tablist" style="margin-top:6px"><button role="tab" data-feed="friends" class="${feedMode==='friends'?'act':''}">Friends</button><button role="tab" data-feed="everyone" class="${feedMode==='everyone'?'act':''}">Everyone</button></div>${chips()}<button class="card" data-new="post" style="width:100%;text-align:left;display:flex;gap:10px;align-items:center;min-height:60px"><span class="av">${esc(ini(me.name))}</span><span class="meta">Post a pic, flyer or highlight</span></button>
     ${list.map(postCard).join('')||(feedMode==='friends'?(F.size?'<div class="empty">Your friends haven\'t posted yet.</div>':'<div class="empty">Add friends to fill this feed.<br><button data-go="friends" class="btn-go" style="margin-top:10px">Find people</button></div>'):'<div class="empty">No posts here yet. Be the first.</div>')}${feedMode==='everyone'&&P.length>=postLim?'<button data-more="1" style="width:100%">Load more</button>':''}`;}
   else if(view==='events'){const list=E.filter(vis).filter(byGame).filter(e=>match(e.title,e.game,e.host));
@@ -378,7 +378,7 @@ const saveClan=async()=>{if(busy)return;const c=dc,err=$('err');
 /* ---------- friends ---------- */
 const listenFriendPosts=()=>{fpSubs.forEach(f=>f());fpSubs=[];const ids=[...F].slice(0,90);const chunks=[];for(let i=0;i<ids.length;i+=30)chunks.push(ids.slice(i,i+30));
   const parts=chunks.map(()=>[]);
-  chunks.forEach((ch,i)=>fpSubs.push(db.collection('qs_posts').where('uid','in',ch).orderBy('at','desc').limit(30).onSnapshot(s=>{parts[i]=s.docs.map(d=>({id:d.id,...d.data()}));FP=[].concat(...parts);softRender()},e=>{console.warn('friends feed',e&&e.message)})));
+  chunks.forEach((ch,i)=>fpSubs.push(db.collection('qs_posts').where('uid','in',ch).orderBy('at','desc').limit(30).onSnapshot(s=>{parts[i]=s.docs.map(d=>({id:d.id,...d.data()}));FP=[].concat(...parts);softRender()},e=>{console.warn('friends feed',e&&e.message);fpFallback=true;softRender()})));
   if(!chunks.length){FP=[];}};
 const rel=uid=>F.has(uid)?'friend':reqOut.some(r=>r.to===uid)?'sent':reqIn.some(r=>r.from===uid)?'incoming':'none';
 const friendBtns=(uid,name)=>{if(!U||uid===U.uid||blocked.has(uid))return '';const r=rel(uid),n=esc(name||'');
