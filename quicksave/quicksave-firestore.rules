@@ -1,0 +1,77 @@
+    // ================= QUICK SAVE =================
+    function qsN() { return request.resource.data; }
+    function qsO() { return resource.data; }
+    function qsKeys() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function qsStr(v, n) { return v is string && v.size() <= n; }
+    // A list may only change by adding or removing the signed-in player.
+    function qsSelf(f) {
+      let a = request.resource.data.get(f, []).toSet();
+      let b = resource.data.get(f, []).toSet();
+      return a.difference(b).union(b.difference(a)).hasOnly([request.auth.uid]);
+    }
+    function qsStep(f) { return qsN()[f] is int && (qsN()[f] == qsO()[f] + 1 || qsN()[f] == qsO()[f] - 1); }
+
+    // Gamer ID cards.
+    match /qs_users/{uid} {
+      allow read: if signedIn();
+      allow write: if signedIn() && me() == uid && qsN().size() <= 16 && qsStr(qsN().name, 24) && qsN().name.size() > 0
+        && qsStr(qsN().get('tagline', ''), 60) && qsN().get('games', []).size() <= 12;
+    }
+
+    // Feed posts, with likes and comments.
+    match /qs_posts/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().by, 24) && qsStr(qsN().game, 40)
+        && qsStr(qsN().text, 2000) && qsStr(qsN().img, 700000) && qsN().likes.size() == 0 && qsN().nc == 0;
+      allow update: if signedIn() && ((qsKeys().hasOnly(['likes']) && qsSelf('likes')) || (qsKeys().hasOnly(['nc']) && qsStep('nc')));
+      allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+      match /cmts/{c} {
+        allow read: if signedIn();
+        allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().by, 24) && qsStr(qsN().t, 500);
+        allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+      }
+    }
+
+    // Events, RSVPs and event photo albums.
+    match /qs_events/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().title, 80) && qsStr(qsN().when, 60) && qsStr(qsN().where, 60)
+        && qsStr(qsN().text, 600) && qsStr(qsN().flyer, 700000) && qsN().going == [me()] && qsN().interested.size() == 0 && qsN().np == 0;
+      allow update: if signedIn() && ((qsKeys().hasOnly(['going', 'interested']) && qsSelf('going') && qsSelf('interested'))
+        || (qsKeys().hasOnly(['np']) && qsStep('np')));
+      allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+      match /photos/{p} {
+        allow read: if signedIn();
+        allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().img, 700000);
+        allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+      }
+    }
+
+    // Looking-for-group posts. The poster holds one spot.
+    match /qs_lfg/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().text, 600) && qsN().spots is int
+        && qsN().spots >= 2 && qsN().spots <= 10 && qsN().joined.size() == 0;
+      allow update: if signedIn() && qsKeys().hasOnly(['joined']) && qsSelf('joined') && qsN().joined.size() <= qsO().spots - 1;
+      allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+    }
+
+    // Clans, squads, teams and guilds. Only the leader customizes; anyone can join or leave.
+    match /qs_clans/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && qsN().owner == me() && qsN().members == [me()] && qsStr(qsN().name, 40) && qsN().name.size() > 0
+        && qsStr(qsN().kind, 20) && qsStr(qsN().about, 600) && qsStr(qsN().avatar, 150000) && qsStr(qsN().banner, 350000)
+        && qsN().sections.size() <= 12;
+      allow update: if signedIn() && (
+        (qsKeys().hasOnly(['members']) && qsSelf('members') && qsO().owner != me())
+        || (qsO().owner == me() && qsKeys().hasOnly(['name', 'kind', 'genre', 'game', 'about', 'avatar', 'banner', 'sections'])
+            && qsStr(qsN().name, 40) && qsN().name.size() > 0 && qsStr(qsN().kind, 20) && qsStr(qsN().about, 600)
+            && qsStr(qsN().avatar, 150000) && qsStr(qsN().banner, 350000) && qsN().sections.size() <= 12));
+      allow delete: if signedIn() && (qsO().owner == me() || isOwner());
+      match /bg/{x} {
+        allow read: if signedIn();
+        allow write: if signedIn() && get(/databases/$(database)/documents/qs_clans/$(id)).data.owner == me()
+          && (request.resource == null || qsStr(qsN().img, 700000));
+      }
+    }
+    // ================= end QUICK SAVE =================

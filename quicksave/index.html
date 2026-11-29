@@ -83,6 +83,11 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 .playbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px calc(8px);background:var(--panel);border-bottom:1px solid var(--line)}
 .play iframe{flex:1;width:100%;border:0;background:#000}
 @media(max-width:480px){.top{flex-wrap:wrap}.search{order:3;max-width:none;flex-basis:100%}}
+.auth{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto}
+.auth[hidden]{display:none}
+.auth .card{width:min(420px,100%)}
+.gbtn{width:100%;background:#fff;color:#1a1428;border-color:#fff;font-weight:600;min-height:46px}
+.linkb{background:transparent;border:0;color:var(--teal);padding:0;min-height:32px;text-decoration:underline}
 .sheet{position:fixed;inset:0;z-index:10;background:rgba(10,8,30,.7);display:none;align-items:flex-end;justify-content:center}
 .sheet.open{display:flex}
 .sheet .card{width:min(560px,100%);margin:0;border-radius:18px 18px 0 0;max-height:92vh;overflow:auto;padding:18px}
@@ -107,253 +112,309 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 </div>
 <nav class="bnav" id="bnav" aria-label="Main"></nav>
 
+<div class="auth" id="auth"></div>
 <div class="play" id="play" role="dialog" aria-label="Lucid State City 3D"></div>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><div class="card" id="shBody"></div></div>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
-{
-const play=document.getElementById('play'),rail=document.getElementById('rail'),bnav=document.getElementById('bnav'),main=document.getElementById('main'),sheet=document.getElementById('sheet'),shBody=document.getElementById('shBody');
-const GAMES=['Tekken 8','MW4','Street Fighter 6','Fortnite','VRChat','Asura\'s Wrath','Mortal Kombat 1','Minecraft'];
+(()=>{
+const CFG={apiKey:"AIzaSyBYWsYE7iEEY-fnTnBqiIxv3PFn_JRyzS8",authDomain:"neon-harvest-ba7c6.firebaseapp.com",projectId:"neon-harvest-ba7c6",storageBucket:"neon-harvest-ba7c6.firebasestorage.app",messagingSenderId:"347913076098",appId:"1:347913076098:web:ab96cf4e15db2156d5a39b"};
+const ADMIN="fouredwinx@gmail.com";
+const $=id=>document.getElementById(id);
+const play=$('play'),rail=$('rail'),bnav=$('bnav'),main=$('main'),sheet=$('sheet'),shBody=$('shBody'),authEl=$('auth');
+const GAMES=['Tekken 8','MW4','Street Fighter 6','Fortnite','VRChat','Asura\'s Wrath','Mortal Kombat 1','Minecraft','Other'];
 const GENRES=['FPS','Fighting','Battle royale','RPG','MMO','Sports','Racing','Strategy','Sandbox','Survival','VR','Retro','Other'];
 const KINDS=['Clan','Squad','Team','Guild','Crew','Faction','Club'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const ini=n=>String(n||'?').split(/[\s_]+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
-const uid=()=>Math.random().toString(36).slice(2,9);
-const art=(a,b,txt)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340"><rect width="600" height="340" fill="${a}"/><circle cx="470" cy="90" r="120" fill="${b}" opacity=".55"/><rect x="0" y="250" width="600" height="90" fill="#04342c" opacity=".55"/><path d="M0 250 L120 170 L210 230 L330 130 L460 220 L600 160 L600 250Z" fill="#26215c"/><text x="30" y="305" font-family="Arial" font-weight="700" font-size="38" fill="#eeedfe">${txt}</text></svg>`);
-const flyer=(t,d)=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 340"><rect width="600" height="340" fill="#26215c"/><rect x="18" y="18" width="564" height="304" fill="none" stroke="#5dcaa5" stroke-width="3"/><circle cx="300" cy="400" r="260" fill="#534ab7"/><text x="300" y="130" text-anchor="middle" font-family="Arial" font-weight="700" font-size="46" fill="#eeedfe">${t}</text><text x="300" y="185" text-anchor="middle" font-family="Arial" font-size="26" fill="#5dcaa5">${d}</text></svg>`);
+const ini=n=>String(n||'?').split(/[\s_]+/).filter(Boolean).map(w=>w[0]).join('').slice(0,2).toUpperCase()||'?';
+const okImg=u=>typeof u==='string'&&u.startsWith('data:image/')?u:'';
+const ago=t=>{const d=t&&t.toDate?t.toDate():null;if(!d)return 'now';const m=Math.round((Date.now()-d)/6e4);return m<1?'now':m<60?m+'m':m<1440?Math.round(m/60)+'h':Math.round(m/1440)+'d'};
 
-const seed=()=>({
-  me:{name:'Rassir',tagline:'Fighter, streamer, builder',team:'Little Lads',main:'Tekken 8',rank:'Fujin',char:'Jin',platform:'Xbox',games:['MW4','Asura\'s Wrath','VRChat'],twitch:'',youtube:'',discord:'Rassir',id:'QS-00117'},
-  posts:[
-    {id:uid(),by:'Kyro_V',game:'Tekken 8',text:'Finally hit Tekken King. Jin mirror matches all night.',img:art('#3c3489','#5dcaa5','TEKKEN KING'),likes:24,liked:false,time:'2h',cmts:[{by:'Mara',t:'Huge, GG'}]},
-    {id:uid(),by:'Little Lads',game:'MW4',text:'Squad night recap. Recruiting for ranked, hit LFG if you want in.',img:art('#085041','#7f77dd','SQUAD NIGHT'),likes:41,liked:false,time:'5h',cmts:[]},
-    {id:uid(),by:'Mara',game:'VRChat',text:'New world drop this weekend. Bring friends.',img:'',likes:9,liked:false,time:'1d',cmts:[]}
-  ],
-  events:[
-    {id:uid(),title:'Friday fight night',game:'Tekken 8',when:'Fri, Dec 12 · 8 PM',where:'Online',host:'Little Lads',going:24,interested:11,me:'',flyer:flyer('FIGHT NIGHT','Tekken 8 · Fri 8 PM'),photos:[art('#534ab7','#5dcaa5','R1'),art('#3c3489','#f0997b','GG')]},
-    {id:uid(),title:'MW4 squad tournament',game:'MW4',when:'Sat, Dec 20 · 6 PM',where:'Online',host:'Kyro_V',going:16,interested:30,me:'',flyer:flyer('SQUAD CUP','MW4 · Sat 6 PM'),photos:[]}
-  ],
-  lfg:[
-    {id:uid(),by:'Rassir',game:'MW4',text:'Need 2 for ranked tonight, 9 PM. Mics required.',spots:4,filled:2,joined:false,time:'20m'},
-    {id:uid(),by:'Mara',game:'Street Fighter 6',text:'Looking for a sparring partner, Plat rank.',spots:2,filled:1,joined:false,time:'1h'}
-  ],
-  clans:seedClans()
-});
-function seedClans(){return [
-    {id:uid(),name:'Little Lads',kind:'Team',genre:'FPS',game:'MW4',members:58,owner:'Rassir',joined:true,about:'MW4 team. Ranked nights, chill vibes, always recruiting.',avatar:'',banner:art('#085041','#7f77dd','LITTLE LADS'),bg:'',sections:[{id:uid(),title:'How to join',body:'Hit Join, then drop your gamer tag in the LFG tab. Mics required for ranked.'},{id:uid(),title:'Schedule',body:'Ranked nights Tuesday and Friday, 9 PM.\nChill lobbies on weekends.'}]},
-    {id:uid(),name:'Tekken Rooftop',kind:'Crew',genre:'Fighting',game:'Tekken 8',members:212,owner:'Kyro_V',joined:false,about:'Tekken players, long sets and frame data talk.',avatar:'',banner:art('#3c3489','#5dcaa5','ROOFTOP'),bg:'',sections:[{id:uid(),title:'Weekly sets',body:'First to 5 every Thursday. Post results in the feed.'}]},
-    {id:uid(),name:'Iron Oath',kind:'Guild',genre:'MMO',game:'Final Fantasy XIV',members:134,owner:'Mara',joined:false,about:'Raids, crafting and good vibes. All levels welcome.',avatar:'',banner:art('#26215c','#f0997b','IRON OATH'),bg:'',sections:[{id:uid(),title:'Raid nights',body:'Wednesdays and Sundays. Sign up in the guild chat.'}]},
-    {id:uid(),name:'Retro Saves',kind:'Club',genre:'Retro',game:'Asura\'s Wrath',members:87,owner:'Mara',joined:false,about:'Old games, deep cuts and cult classics.',avatar:'',banner:'',bg:'',sections:[]}
-  ]}
-let S; try{S=JSON.parse(localStorage.getItem('qs-v1'))}catch(e){}
-if(!S||!S.me)S=seed();
-if(!S.clans){S.clans=seedClans();delete S.comms}
-const save=()=>{try{localStorage.setItem('qs-v1',JSON.stringify(S))}catch(e){}};
-let view='home',filter='All',ptab='Posts',openC={},q='',cg='All',cq='',openClan='';
+if(typeof firebase==='undefined'){authEl.innerHTML='<div class="card"><h1>Quick Save</h1><p class="sub">Quick Save needs its live site to load. Open it at ls-city.github.io/lucid-state-city/quicksave/</p></div>';return}
+firebase.initializeApp(CFG);
+const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldValue,TS=()=>firebase.firestore.FieldValue.serverTimestamp();
+
+let U=null,me=null,admin=false;
+let P=[],E=[],L=[],K=[],postLim=20,subs=[],cmtSubs={},C={},phSubs={},PH={},bgCache={},userCache={};
+let view='home',filter='All',ptab='Posts',q='',cg='All',cq='',openClan='',viewUid='',delArm='',pending=false;
 try{const h=location.hash.slice(1);if(['home','events','lfg','comms','profile'].includes(h))view=h}catch(e){}
 
+/* ---------- sign in ---------- */
+const errText=e=>({'auth/invalid-credential':'Wrong email or password.','auth/wrong-password':'Wrong email or password.','auth/user-not-found':'No account with that email. Create one instead.','auth/email-already-in-use':'That email already has an account. Sign in instead.','auth/weak-password':'Use at least 6 characters for your password.','auth/invalid-email':'That email doesn\'t look right.','auth/popup-closed-by-user':'Sign-in window closed. Try again.','auth/network-request-failed':'No connection. Check your internet and try again.','auth/too-many-requests':'Too many tries. Wait a minute and try again.'}[e&&e.code]||'Something went wrong. Try again.');
+const showAuth=()=>{authEl.hidden=false;authEl.innerHTML=`<div class="card">
+  <div class="logo" style="justify-content:center;margin-bottom:6px"><span class="disk" aria-hidden="true"></span>QUICK <b>SAVE</b></div>
+  <p class="sub" style="text-align:center">Your gamer ID, clans, events and squads in one place.</p>
+  <button class="gbtn" id="aG" type="button">Continue with Google</button>
+  <p class="meta" style="text-align:center;margin:12px 0 0">or use email</p>
+  <form id="aF"><label for="aE">Email</label><input id="aE" type="email" autocomplete="email" placeholder="you@gmail.com">
+  <label for="aP">Password</label><input id="aP" type="password" autocomplete="current-password" placeholder="6 or more characters">
+  <div class="err" id="aErr" role="alert"></div>
+  <div class="seg"><button type="submit" class="btn-go" data-am="in">Sign in</button><button type="button" id="aNew">Create account</button></div></form>
+  <button class="linkb" id="aR" type="button" style="margin-top:8px">Forgot password?</button></div>`;
+  const say=t=>$('aErr').textContent=t,em=()=>$('aE').value.trim(),pw=()=>$('aP').value;
+  $('aG').onclick=async()=>{say('');const pr=new firebase.auth.GoogleAuthProvider();try{await auth.signInWithPopup(pr)}catch(e){if(e&&(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment')){try{await auth.signInWithRedirect(pr)}catch(e2){say(errText(e2))}}else say(errText(e))}};
+  $('aF').onsubmit=async e=>{e.preventDefault();if(!em()||!pw()){say('Enter your email and password.');return}try{await auth.signInWithEmailAndPassword(em(),pw())}catch(x){say(errText(x))}};
+  $('aNew').onclick=async()=>{if(!em()||pw().length<6){say('Enter an email and a password of 6 or more characters.');return}try{await auth.createUserWithEmailAndPassword(em(),pw())}catch(x){say(errText(x))}};
+  $('aR').onclick=async()=>{if(!em()){say('Type your email above first.');return}try{await auth.sendPasswordResetEmail(em());say('Reset link sent. Check your email.')}catch(x){say(errText(x))}};
+};
+auth.getRedirectResult().catch(()=>{});
+auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];U=u;
+  if(!u){me=null;showAuth();return}
+  admin=(u.email||'').toLowerCase()===ADMIN&&u.emailVerified;
+  authEl.hidden=true;main.innerHTML='<div class="empty">Loading your save…</div>';
+  try{const d=await db.collection('qs_users').doc(u.uid).get();me=d.exists?d.data():null}catch(e){me=null}
+  listen();
+  if(!me){me={name:(u.displayName||'').slice(0,24),tagline:'',team:'',main:'Tekken 8',rank:'',char:'',platform:'Xbox',games:[],twitch:'',youtube:'',discord:'',qid:'QS-'+u.uid.slice(0,5).toUpperCase()};render();openSheet('edit',true)}else render();
+});
+
+/* ---------- live data ---------- */
+const listen=()=>{subs.forEach(f=>f());subs=[];
+  const on=(qry,set)=>subs.push(qry.onSnapshot(s=>{set(s.docs.map(d=>({id:d.id,...d.data()})));softRender()},e=>console.warn(e)));
+  on(db.collection('qs_posts').orderBy('at','desc').limit(postLim),a=>P=a);
+  on(db.collection('qs_events').orderBy('at','desc').limit(30),a=>E=a);
+  on(db.collection('qs_lfg').orderBy('at','desc').limit(40),a=>L=a);
+  on(db.collection('qs_clans').orderBy('at','desc').limit(60),a=>K=a);
+};
+const typing=()=>{const a=document.activeElement;return a&&(main.contains(a)||sheet.contains(a))&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)};
+const softRender=()=>{if(typing()){pending=true;return}render()};
+document.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&!typing()){pending=false;render()}},50));
+const fail=e=>{console.warn(e);toast(e&&e.code==='permission-denied'?'Not allowed. Try signing out and back in.':'Couldn\'t save that. Check your connection.')};
+const toast=t=>{let el=$('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');el.style.cssText='position:fixed;left:50%;bottom:84px;transform:translateX(-50%);z-index:40;background:var(--panel2);border:1px solid var(--teal);border-radius:10px;padding:10px 16px;max-width:90vw';document.body.appendChild(el)}el.textContent=t;el.hidden=false;clearTimeout(el._t);el._t=setTimeout(()=>el.hidden=true,3500)};
+
+/* ---------- nav ---------- */
 const NAV=[['home','Home','⌂'],['events','Events','▦'],['new','Post','+'],['lfg','LFG','⚑'],['comms','Clans','◎'],['profile','My ID','▣']];
+const isAct=k=>view===k||(k==='comms'&&view==='clan');
 const nav=()=>{
-  rail.innerHTML=NAV.filter(n=>n[0]!=='new').map(n=>`<button data-go="${n[0]}" class="${view===n[0]||(n[0]==='comms'&&view==='clan')?'act':''}">${n[1]}</button>`).join('')+'<button class="btn-go" data-new="post" style="margin-top:8px">Create post</button><button data-play="1" style="margin-top:4px">▶ Play LSC 3D</button>';
-  bnav.innerHTML=NAV.map(n=>n[0]==='new'?`<button class="plus" data-new="post" aria-label="Create">+</button>`:`<button data-go="${n[0]}" class="${view===n[0]||(n[0]==='comms'&&view==='clan')?'act':''}"><span class="ico" aria-hidden="true">${n[2]}</span>${n[1]}</button>`).join('');
+  rail.innerHTML=NAV.filter(n=>n[0]!=='new').map(n=>`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}">${n[1]}</button>`).join('')+'<button class="btn-go" data-new="post" style="margin-top:8px">Create post</button><button data-play="1" style="margin-top:4px">▶ Play LSC 3D</button>';
+  bnav.innerHTML=NAV.map(n=>n[0]==='new'?`<button class="plus" data-new="post" aria-label="Create">+</button>`:`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}"><span class="ico" aria-hidden="true">${n[2]}</span>${n[1]}</button>`).join('');
 };
 const match=(...f)=>!q||f.join(' ').toLowerCase().includes(q);
 const chips=()=>`<div class="chips">${['All',...GAMES].map(g=>`<button data-f="${esc(g)}" class="${filter===g?'on':''}">${esc(g)}</button>`).join('')}</div>`;
-const byGame=x=>(filter==='All'||x.game===filter);
+const byGame=x=>filter==='All'||x.game===filter;
+const mine=x=>U&&x.uid===U.uid;
+const delBtn=(kind,x)=>(mine(x)||admin)?`<button data-del="${kind}:${x.id}" class="${delArm===kind+':'+x.id?'on':''}">${delArm===kind+':'+x.id?'Tap again to delete':'Delete'}</button>`:'';
+const who=(uid,name)=>`<button data-user="${esc(uid)}" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;flex:1;min-width:0"><div class="av">${esc(ini(name))}</div><div style="min-width:0"><div class="who">${esc(name)}</div>`;
 
-const postCard=p=>`<article class="card">
-  <div class="row"><div class="av">${esc(ini(p.by))}</div><div style="flex:1"><div class="who">${esc(p.by)}</div><div class="meta">${esc(p.time)}</div></div><span class="tag">${esc(p.game)}</span></div>
-  ${p.text?`<p style="margin:10px 0 0">${esc(p.text)}</p>`:''}
-  ${p.img?`<img class="pic" src="${p.img}" alt="Picture posted by ${esc(p.by)}">`:''}
-  <div class="acts"><button data-like="${p.id}" class="${p.liked?'on':''}">♥ ${p.likes}</button><button data-cm="${p.id}">Comments ${p.cmts.length}</button></div>
-  ${openC[p.id]?`<div class="cmts">${p.cmts.map(c=>`<p><b>${esc(c.by)}</b> ${esc(c.t)}</p>`).join('')||'<p class="meta">Be the first to comment.</p>'}
-    <form class="inrow" data-addc="${p.id}"><input name="t" placeholder="Add a comment" aria-label="Comment"><button class="btn-go">Send</button></form></div>`:''}
-</article>`;
-
-const eventCard=e=>`<article class="card">
-  <img class="pic" style="margin-top:0" src="${e.flyer}" alt="Flyer for ${esc(e.title)}">
-  <div class="row" style="margin-top:12px;justify-content:space-between"><h3 style="margin:0;font:600 20px/1.2 'Chakra Petch',sans-serif">${esc(e.title)}</h3><span class="tag">${esc(e.game)}</span></div>
-  <p class="meta" style="margin:6px 0 0">${esc(e.when)} · ${esc(e.where)} · Hosted by ${esc(e.host)}</p>
-  <p class="meta" style="margin:2px 0 0">${e.going+(e.me==='g'?1:0)} going · ${e.interested+(e.me==='i'?1:0)} interested</p>
-  <div class="acts"><button data-rsvp="${e.id}" data-v="g" class="${e.me==='g'?'on':''}" style="flex:1">Going</button><button data-rsvp="${e.id}" data-v="i" class="${e.me==='i'?'on':''}" style="flex:1">Interested</button></div>
-  <div class="album">${e.photos.map((p,i)=>`<img src="${p}" alt="Event photo ${i+1}">`).join('')}<label class="addph">+ Add pics<input type="file" accept="image/*" multiple hidden data-ph="${e.id}"></label></div>
-</article>`;
-
-const lfgCard=l=>{const f=l.filled+(l.joined?1:0),full=f>=l.spots&&!l.joined;return `<article class="card">
-  <div class="row"><div class="av">${esc(ini(l.by))}</div><div style="flex:1"><div class="who">${esc(l.by)}</div><div class="meta">${esc(l.time)}</div></div><span class="tag">LFG · ${esc(l.game)}</span></div>
-  <p style="margin:10px 0 0">${esc(l.text)}</p>
-  <div class="row" style="justify-content:space-between;margin-top:8px"><div><div class="meta">${f} of ${l.spots} spots</div><div class="spots">${Array.from({length:l.spots},(_,i)=>`<i class="${i<f?'f':''}"></i>`).join('')}</div></div>
-  <button data-join="${l.id}" class="${l.joined?'on':'btn-go'}" ${full?'disabled':''}>${l.joined?'Joined':full?'Full':'Join'}</button></div>
+const postCard=p=>{const likes=p.likes||[],liked=U&&likes.includes(U.uid);return `<article class="card">
+  <div class="row">${who(p.uid,p.by)}<div class="meta">${ago(p.at)}</div></div></button><span class="tag">${esc(p.game)}</span></div>
+  ${p.text?`<p style="margin:10px 0 0;white-space:pre-wrap">${esc(p.text)}</p>`:''}
+  ${okImg(p.img)?`<img class="pic" src="${okImg(p.img)}" alt="Picture posted by ${esc(p.by)}" loading="lazy">`:''}
+  <div class="acts"><button data-like="${p.id}" class="${liked?'on':''}">♥ ${likes.length}</button><button data-cm="${p.id}">Comments ${p.nc|0}</button>${delBtn('post',p)}</div>
+  ${cmtSubs[p.id]?`<div class="cmts">${(C[p.id]||[]).map(c=>`<p><b>${esc(c.by)}</b> ${esc(c.t)} ${(U&&c.uid===U.uid)||admin?`<button class="linkb" data-dc="${p.id}:${c.id}" style="min-height:0;font-size:12px">remove</button>`:''}</p>`).join('')||'<p class="meta">Be the first to comment.</p>'}
+    <form class="inrow" data-addc="${p.id}"><input name="t" maxlength="500" placeholder="Add a comment" aria-label="Comment"><button class="btn-go">Send</button></form></div>`:''}
 </article>`};
 
-const idCard=m=>`<section class="id" aria-label="Gamer ID card">
-  <div class="idhead"><span>GAMER ID</span><span>#${esc(m.id)}</span></div>
+const eventCard=e=>{const g=e.going||[],i=e.interested||[],st=U&&g.includes(U.uid)?'g':U&&i.includes(U.uid)?'i':'';return `<article class="card">
+  ${okImg(e.flyer)?`<img class="pic" style="margin-top:0" src="${okImg(e.flyer)}" alt="Flyer for ${esc(e.title)}" loading="lazy">`:`<div class="pic" style="margin-top:0;aspect-ratio:16/9;display:grid;place-items:center;font:600 28px 'Chakra Petch';color:var(--teal);text-align:center;padding:10px">${esc(e.title)}</div>`}
+  <div class="row" style="margin-top:12px;justify-content:space-between"><h3 style="margin:0;font:600 20px/1.2 'Chakra Petch',sans-serif">${esc(e.title)}</h3><span class="tag">${esc(e.game)}</span></div>
+  <p class="meta" style="margin:6px 0 0">${esc(e.when)} · ${esc(e.where)} · Hosted by ${esc(e.host)}</p>
+  ${e.text?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(e.text)}</p>`:''}
+  <p class="meta" style="margin:4px 0 0">${g.length} going · ${i.length} interested</p>
+  <div class="acts"><button data-rsvp="${e.id}" data-v="g" class="${st==='g'?'on':''}" style="flex:1">Going</button><button data-rsvp="${e.id}" data-v="i" class="${st==='i'?'on':''}" style="flex:1">Interested</button></div>
+  <div class="acts"><button data-pics="${e.id}">${phSubs[e.id]?'Hide pics':'Event pics ('+(e.np|0)+')'}</button>${delBtn('event',e)}</div>
+  ${phSubs[e.id]?`<div class="album">${(PH[e.id]||[]).map((p,n)=>`<img src="${okImg(p.img)}" alt="Event photo ${n+1}" loading="lazy">`).join('')}<label class="addph">+ Add pics<input type="file" accept="image/*" multiple hidden data-ph="${e.id}"></label></div>`:''}
+</article>`};
+
+const lfgCard=l=>{const j=l.joined||[],f=1+j.length,inn=U&&j.includes(U.uid),own=mine(l),full=f>=l.spots&&!inn;return `<article class="card">
+  <div class="row">${who(l.uid,l.by)}<div class="meta">${ago(l.at)}</div></div></button><span class="tag">LFG · ${esc(l.game)}</span></div>
+  <p style="margin:10px 0 0;white-space:pre-wrap">${esc(l.text)}</p>
+  <div class="row" style="justify-content:space-between;margin-top:8px"><div><div class="meta">${f} of ${l.spots} spots</div><div class="spots">${Array.from({length:l.spots},(_,n)=>`<i class="${n<f?'f':''}"></i>`).join('')}</div></div>
+  ${own?'<span class="tag">Your group</span>':`<button data-join="${l.id}" class="${inn?'on':'btn-go'}" ${full?'disabled':''}>${inn?'Joined':full?'Full':'Join'}</button>`}</div>
+  ${delBtn('lfg',l)?`<div class="acts">${delBtn('lfg',l)}</div>`:''}
+</article>`};
+
+const idCard=(m,own)=>{const tw=String(m.twitch||'').replace(/[^\w]/g,''),yt=String(m.youtube||'').replace(/[^\w.-]/g,'');return `<section class="id" aria-label="Gamer ID card">
+  <div class="idhead"><span>GAMER ID</span><span>#${esc(m.qid)}</span></div>
   <div class="row" style="gap:14px"><div class="big">${esc(ini(m.name))}</div><div><div style="font:600 24px/1.1 'Chakra Petch',sans-serif">${esc(m.name)}</div><div class="meta">${esc(m.tagline)}</div>${m.team?`<div style="color:var(--teal);font-size:14px;margin-top:4px">◎ ${esc(m.team)}</div>`:''}</div></div>
   <div class="stats"><div class="stat"><span>Main game</span><b>${esc(m.main)}</b></div><div class="stat"><span>Rank</span><b>${esc(m.rank||'Unranked')}</b></div><div class="stat"><span>Main character</span><b>${esc(m.char||'None yet')}</b></div><div class="stat"><span>Platform</span><b>${esc(m.platform)}</b></div></div>
-  <div class="chips" style="padding:12px 0 0;flex-wrap:wrap">${m.games.map(g=>`<span class="tag">${esc(g)}</span>`).join('')}</div>
-  <div class="links">${m.twitch?`<a href="https://twitch.tv/${encodeURIComponent(m.twitch)}">Twitch</a>`:'<a aria-disabled="true">Twitch: add yours</a>'}${m.youtube?`<a href="https://youtube.com/@${encodeURIComponent(m.youtube)}">YouTube</a>`:'<a aria-disabled="true">YouTube: add yours</a>'}<a aria-disabled="true">Discord: ${esc(m.discord||'none')}</a></div>
-  <button style="width:100%;margin-top:12px" data-edit="1">Edit my ID</button>
-</section>`;
+  ${(m.games||[]).length?`<div class="chips" style="padding:12px 0 0;flex-wrap:wrap">${m.games.map(g=>`<span class="tag">${esc(g)}</span>`).join('')}</div>`:''}
+  <div class="links">${tw?`<a href="https://twitch.tv/${tw}" target="_blank" rel="noopener">Twitch</a>`:''}${yt?`<a href="https://youtube.com/@${yt}" target="_blank" rel="noopener">YouTube</a>`:''}${m.discord?`<a aria-disabled="true">Discord: ${esc(m.discord)}</a>`:''}${!tw&&!yt&&!m.discord&&own?'<a aria-disabled="true">Add your Twitch, YouTube and Discord</a>':''}</div>
+  ${own?'<div class="seg" style="margin-top:12px"><button data-edit="1">Edit my ID</button><button data-out="1">Sign out</button></div>':''}
+</section>`};
 
-const cav=(c,sz)=>c.avatar?`<img src="${c.avatar}" alt="" style="width:${sz}px;height:${sz}px;border-radius:${sz/4}px;object-fit:cover;border:2px solid var(--teal);flex:none;background:var(--panel2)">`:`<div class="av" style="width:${sz}px;height:${sz}px;font-size:${sz/2.6}px;border-radius:${sz/4}px;border:2px solid var(--teal)">${esc(ini(c.name))}</div>`;
-const mcount=c=>{const n=c.members+(c.joined&&c.owner!==S.me.name?1:0);return n}
-const mem=c=>{const n=mcount(c);return n+(n===1?' member':' members')};
+/* ---------- clans ---------- */
+const cav=(c,sz)=>okImg(c.avatar)?`<img src="${okImg(c.avatar)}" alt="" style="width:${sz}px;height:${sz}px;border-radius:${sz/4}px;object-fit:cover;border:2px solid var(--teal);flex:none;background:var(--panel2)">`:`<div class="av" style="width:${sz}px;height:${sz}px;font-size:${sz/2.6}px;border-radius:${sz/4}px;border:2px solid var(--teal)">${esc(ini(c.name))}</div>`;
+const mem=c=>{const n=(c.members||[]).length;return n+(n===1?' member':' members')};
 const clanList=()=>{const s=(cq||q).toLowerCase();
-  const list=S.clans.filter(c=>cg==='All'||c.genre===cg).filter(c=>!s||[c.name,c.kind,c.game,c.genre,c.about].join(' ').toLowerCase().includes(s));
-  return list.map(c=>`<article class="card" style="padding:0;overflow:hidden">
+  const list=K.filter(c=>cg==='All'||c.genre===cg).filter(c=>!s||[c.name,c.kind,c.game,c.genre,c.about].join(' ').toLowerCase().includes(s));
+  return list.map(c=>{const inn=U&&(c.members||[]).includes(U.uid),own=U&&c.owner===U.uid;return `<article class="card" style="padding:0;overflow:hidden">
     <button data-clan="${c.id}" style="all:unset;display:block;cursor:pointer;width:100%" aria-label="Open ${esc(c.name)}">
-      ${c.banner?`<img src="${c.banner}" alt="" style="display:block;width:100%;height:96px;object-fit:cover">`:'<div style="height:56px;background:var(--panel2)"></div>'}
+      ${okImg(c.banner)?`<img src="${okImg(c.banner)}" alt="" loading="lazy" style="display:block;width:100%;height:96px;object-fit:cover">`:'<div style="height:56px;background:var(--panel2)"></div>'}
       <div class="row" style="padding:12px 14px 0">${cav(c,48)}<div style="flex:1"><div class="who">${esc(c.name)}</div><div class="meta">${esc(c.kind)} · ${esc(c.genre)} · ${esc(c.game)}</div></div></div>
       <p style="margin:8px 14px 0;font-size:15px">${esc(c.about)}</p></button>
-    <div class="row" style="padding:10px 14px 14px;justify-content:space-between"><span class="meta">${mem(c)}</span>${c.owner===S.me.name?'<span class="tag">You own this</span>':`<button data-cj="${c.id}" class="${c.joined?'on':'btn-go'}">${c.joined?'Joined':'Join'}</button>`}</div>
-  </article>`).join('')||`<div class="empty">No groups match that yet.<br>Start one and be the leader.</div>`};
-const clanPage=c=>{if(!c)return '<div class="empty">That group is gone.</div>';const own=c.owner===S.me.name;
+    <div class="row" style="padding:10px 14px 14px;justify-content:space-between"><span class="meta">${mem(c)}</span>${own?'<span class="tag">You lead this</span>':`<button data-cj="${c.id}" class="${inn?'on':'btn-go'}">${inn?'Joined':'Join'}</button>`}</div>
+  </article>`}).join('')||`<div class="empty">No groups match that yet.<br>Start one and be the leader.</div>`};
+const clanPage=c=>{if(!c)return '<button data-go="comms">← All clans</button><div class="empty">That group is gone.</div>';const own=U&&c.owner===U.uid,inn=U&&(c.members||[]).includes(U.uid),bg=okImg(bgCache[c.id]);
+  if(!(c.id in bgCache)){bgCache[c.id]='';db.collection('qs_clans').doc(c.id).collection('bg').doc('main').get().then(d=>{if(d.exists){bgCache[c.id]=d.data().img||'';softRender()}}).catch(()=>{})}
   return `<button data-go="comms" style="margin-bottom:12px">← All clans</button>
-  <div style="border-radius:16px;overflow:hidden;border:1px solid var(--line);background:${c.bg?`url(${c.bg}) center/cover, var(--panel2)`:'var(--panel2)'};padding-bottom:14px">
-    ${c.banner?`<img src="${c.banner}" alt="${esc(c.name)} banner" style="display:block;width:100%;aspect-ratio:3/1;object-fit:cover">`:'<div style="aspect-ratio:4/1;background:var(--line)"></div>'}
+  <div style="border-radius:16px;overflow:hidden;border:1px solid var(--line);background:${bg?`url(${bg}) center/cover, var(--panel2)`:'var(--panel2)'};padding-bottom:14px">
+    ${okImg(c.banner)?`<img src="${okImg(c.banner)}" alt="${esc(c.name)} banner" style="display:block;width:100%;aspect-ratio:3/1;object-fit:cover">`:'<div style="aspect-ratio:4/1;background:var(--line)"></div>'}
     <div class="card" style="margin:-36px 14px 14px;position:relative">
       <div class="row" style="align-items:flex-end;gap:14px">${cav(c,80)}<div style="flex:1"><span class="tag">${esc(c.kind)}</span><div style="font:600 26px/1.1 'Chakra Petch',sans-serif;margin-top:6px">${esc(c.name)}</div></div></div>
-      <p class="meta" style="margin:10px 0 0">${esc(c.genre)} · ${esc(c.game)} · ${mem(c)} · Led by ${esc(c.owner)}</p>
-      <p style="margin:8px 0 0">${esc(c.about)}</p>
-      <div class="acts">${own?`<button class="btn-go" data-editclan="${c.id}" style="flex:1">Customize ${esc(c.kind.toLowerCase())}</button>`:`<button data-cj="${c.id}" class="${c.joined?'on':'btn-go'}" style="flex:1">${c.joined?'Joined':'Join '+esc(c.kind.toLowerCase())}</button>`}</div>
+      <p class="meta" style="margin:10px 0 0">${esc(c.genre)} · ${esc(c.game)} · ${mem(c)} · Led by ${esc(c.ownerName)}</p>
+      <p style="margin:8px 0 0;white-space:pre-wrap">${esc(c.about)}</p>
+      <div class="acts">${own?`<button class="btn-go" data-editclan="${c.id}" style="flex:1">Customize ${esc(c.kind.toLowerCase())}</button>`:`<button data-cj="${c.id}" class="${inn?'on':'btn-go'}" style="flex:1">${inn?'Joined':'Join '+esc(c.kind.toLowerCase())}</button>`}${delBtn('clan',{...c,uid:c.owner})}</div>
     </div>
-    ${c.sections.map(s=>`<section class="card" style="margin:0 14px 12px"><h3 style="margin:0 0 6px;font:600 18px/1.2 'Chakra Petch',sans-serif;color:var(--teal)">${esc(s.title)}</h3><p style="margin:0;white-space:pre-wrap">${esc(s.body)}</p></section>`).join('')||(own?'<div class="card" style="margin:0 14px"><p class="meta" style="margin:0">Add sections like Rules, Schedule or Roster from Customize.</p></div>':'')}
+    ${(c.sections||[]).map(s=>`<section class="card" style="margin:0 14px 12px"><h3 style="margin:0 0 6px;font:600 18px/1.2 'Chakra Petch',sans-serif;color:var(--teal)">${esc(s.title)}</h3><p style="margin:0;white-space:pre-wrap">${esc(s.body)}</p></section>`).join('')||(own?'<div class="card" style="margin:0 14px"><p class="meta" style="margin:0">Add sections like Rules, Schedule or Roster from Customize.</p></div>':'')}
   </div>`};
 
-let dc=null;
-const clanSheet=()=>{const c=dc,custom=!KINDS.includes(c.kind);
-  const img=(k,l)=>`<label>${l}</label><div class="row">${c[k]?`<img src="${c[k]}" alt="" style="width:${k==='avatar'?56:120}px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`:''}<label class="addph" style="aspect-ratio:auto;height:44px;flex:1;margin:0">${c[k]?'Change':'Upload'} ${l.toLowerCase()}<input type="file" accept="image/*" hidden data-ci="${k}"></label>${c[k]?`<button data-imgdel="${k}">Remove</button>`:''}</div>`;
-  shBody.innerHTML=`<h2 id="shT" style="margin:0 0 6px;font-family:'Chakra Petch'">${c.id?'Customize your group':'Start a group'}</h2>
-  <label for="k-name">Group name</label><input id="k-name" data-k="name" value="${esc(c.name)}" placeholder="Night Owls">
-  <label for="k-kind">Call it a</label><select id="k-kind" data-k="kindSel">${KINDS.map(k=>`<option ${!custom&&c.kind===k?'selected':''}>${k}</option>`).join('')}<option value="__c" ${custom?'selected':''}>Something else</option></select>
-  ${custom?`<label for="k-kc">Your word</label><input id="k-kc" data-k="kind" value="${esc(c.kind==='__c'?'':c.kind)}" placeholder="Family, Syndicate, House">`:''}
-  <label for="k-genre">Genre</label><select id="k-genre" data-k="genre">${GENRES.map(g=>`<option ${c.genre===g?'selected':''}>${g}</option>`).join('')}</select>
-  <label for="k-game">Main game</label><input id="k-game" data-k="game" list="gl" value="${esc(c.game)}" placeholder="Any game"><datalist id="gl">${GAMES.map(g=>`<option value="${esc(g)}">`).join('')}</datalist>
-  <label for="k-about">About</label><textarea id="k-about" data-k="about" placeholder="Who you are and who you're looking for">${esc(c.about)}</textarea>
-  ${img('avatar','Profile picture')}${img('banner','Banner')}${img('bg','Page background')}
-  <label>Sections</label>
-  ${c.sections.map((s,i)=>`<div class="card" style="padding:10px;margin-bottom:8px;background:var(--bg)"><input data-st="${i}" value="${esc(s.title)}" placeholder="Section title" aria-label="Section title"><textarea data-sb="${i}" placeholder="Rules, schedule, roster, requirements" aria-label="Section text" style="margin-top:6px;height:80px">${esc(s.body)}</textarea>
-    <div class="acts" style="margin-top:6px"><button data-su="${i}" aria-label="Move up">↑</button><button data-sd="${i}" aria-label="Move down">↓</button><button data-sx="${i}">Delete</button></div></div>`).join('')}
-  <button data-sadd="1" style="width:100%">+ Add section</button>
-  <div class="err" id="err"></div><div class="seg" style="margin-top:6px"><button data-close="1">Cancel</button><button class="btn-go" data-csave="1">${c.id?'Save changes':'Create group'}</button></div>`;
-  sheet.classList.add('open');};
-const openClanSheet=id=>{const c=id?find(S.clans,id):null;dc=c?JSON.parse(JSON.stringify(c)):{id:'',name:'',kind:'Clan',genre:'FPS',game:'',about:'',avatar:'',banner:'',bg:'',sections:[{id:uid(),title:'Rules',body:''}]};mode='clan';clanSheet()};
-const saveClan=()=>{const c=dc,err=document.getElementById('err');
-  if(!c.name.trim()){err.textContent='Give your group a name.';return}
-  if(!KINDS.includes(c.kind)&&!(c.kind||'').trim()||c.kind==='__c'){err.textContent='Enter what you call your group.';return}
-  c.name=c.name.trim();c.kind=c.kind.trim();c.game=c.game.trim()||'Any game';c.sections=c.sections.filter(s=>s.title.trim()||s.body.trim());
-  if(c.id){Object.assign(find(S.clans,c.id),c)}else{c.id=uid();c.owner=S.me.name;c.members=1;c.joined=true;S.clans.unshift(c)}
-  openClan=c.id;view='clan';dc=null;save();closeSheet();render();scrollTo(0,0)};
-
-const render=()=>{
-  nav();let h='';const m=S.me;
-  if(view==='home'){
-    const list=S.posts.filter(byGame).filter(p=>match(p.by,p.game,p.text));
-    h=`<h1>Your feed</h1><p class="note">Sample posts for this demo. What you post saves in this browser only.</p>${chips()}
-    <button class="card" data-new="post" style="width:100%;text-align:left;display:flex;gap:10px;align-items:center;min-height:60px"><span class="av">${esc(ini(m.name))}</span><span class="meta">Post a pic, flyer or highlight</span></button>
-    ${list.map(postCard).join('')||'<div class="empty">No posts for this game yet. Be the first.</div>'}`;
-  }else if(view==='events'){
-    const list=S.events.filter(byGame).filter(e=>match(e.title,e.game,e.host));
-    h=`<h1>Events</h1><p class="sub">Tournaments, fight nights and meetups. Post your pics after.</p>${chips()}<button class="btn-go" data-new="event" style="width:100%;margin-bottom:14px">Create event</button>${list.map(eventCard).join('')||'<div class="empty">No events here yet.</div>'}`;
-  }else if(view==='lfg'){
-    const list=S.lfg.filter(byGame).filter(l=>match(l.by,l.game,l.text));
-    h=`<h1>Looking for group</h1><p class="sub">Find teammates for tonight.</p>${chips()}<button class="btn-go" data-new="lfg" style="width:100%;margin-bottom:14px">Post LFG</button>${list.map(lfgCard).join('')||'<div class="empty">Nobody is looking right now. Start a group.</div>'}`;
-  }else if(view==='comms'){
-    h=`<h1>Clans</h1><p class="sub">Clans, squads, teams and guilds for every game.</p>
+/* ---------- views ---------- */
+const render=()=>{if(!U||!me)return;nav();let h='';
+  if(view==='home'){const list=P.filter(byGame).filter(p=>match(p.by,p.game,p.text));
+    h=`<h1>Your feed</h1>${chips()}<button class="card" data-new="post" style="width:100%;text-align:left;display:flex;gap:10px;align-items:center;min-height:60px"><span class="av">${esc(ini(me.name))}</span><span class="meta">Post a pic, flyer or highlight</span></button>
+    ${list.map(postCard).join('')||'<div class="empty">No posts here yet. Be the first.</div>'}${P.length>=postLim?'<button data-more="1" style="width:100%">Load more</button>':''}`;}
+  else if(view==='events'){const list=E.filter(byGame).filter(e=>match(e.title,e.game,e.host));
+    h=`<h1>Events</h1><p class="sub">Tournaments, fight nights and meetups. Post your pics after.</p>${chips()}<button class="btn-go" data-new="event" style="width:100%;margin-bottom:14px">Create event</button>${list.map(eventCard).join('')||'<div class="empty">No events here yet.</div>'}`;}
+  else if(view==='lfg'){const list=L.filter(byGame).filter(l=>match(l.by,l.game,l.text));
+    h=`<h1>Looking for group</h1><p class="sub">Find teammates for tonight.</p>${chips()}<button class="btn-go" data-new="lfg" style="width:100%;margin-bottom:14px">Post LFG</button>${list.map(lfgCard).join('')||'<div class="empty">Nobody is looking right now. Start a group.</div>'}`;}
+  else if(view==='comms'){h=`<h1>Clans</h1><p class="sub">Clans, squads, teams and guilds for every game.</p>
     <input id="cq" type="search" placeholder="Search by name, game or type" value="${esc(cq)}" aria-label="Search clans">
     <div class="chips" style="padding-top:10px">${['All',...GENRES].map(g=>`<button data-g="${esc(g)}" class="${cg===g?'on':''}">${esc(g)}</button>`).join('')}</div>
-    <button class="btn-go" data-newclan="1" style="width:100%;margin-bottom:14px">Start your own group</button><div id="clist">${clanList()}</div>`;
-  }else if(view==='clan'){h=clanPage(find(S.clans,openClan))}
-  else{
-    const mine={Posts:S.posts.filter(p=>p.by===m.name).map(postCard),Pics:S.posts.filter(p=>p.by===m.name&&p.img).map(postCard),Events:S.events.filter(e=>e.host===m.name).map(eventCard),LFG:S.lfg.filter(l=>l.by===m.name).map(lfgCard)}[ptab];
-    h=`${idCard(m)}<div class="tabs" role="tablist">${['Posts','Pics','Events','LFG'].map(t=>`<button role="tab" data-pt="${t}" class="${ptab===t?'act':''}">${t}</button>`).join('')}</div>${mine.join('')||`<div class="empty">Nothing in ${ptab} yet.</div>`}`;
-  }
-  main.innerHTML=h;
-};
+    <button class="btn-go" data-newclan="1" style="width:100%;margin-bottom:14px">Start your own group</button><div id="clist">${clanList()}</div>`;}
+  else if(view==='clan'){h=clanPage(K.find(c=>c.id===openClan))}
+  else if(view==='user'&&viewUid!==U.uid){const m=userCache[viewUid];
+    if(!m){h='<div class="empty">Loading gamer ID…</div>';db.collection('qs_users').doc(viewUid).get().then(d=>{userCache[viewUid]=d.exists?d.data():{name:'Unknown player',qid:'?',games:[]};render()}).catch(()=>{})}
+    else h=`<button data-go="home" style="margin-bottom:12px">← Back</button>${idCard(m,false)}<h2 style="font:600 18px 'Chakra Petch';margin:18px 0 10px">Recent posts</h2>${P.filter(p=>p.uid===viewUid).map(postCard).join('')||'<div class="empty">No recent posts.</div>'}`;}
+  else{view=view==='user'?'profile':view;const id=U.uid;
+    const lists={Posts:P.filter(p=>p.uid===id).map(postCard),Pics:P.filter(p=>p.uid===id&&p.img).map(postCard),Events:E.filter(e=>e.uid===id).map(eventCard),LFG:L.filter(l=>l.uid===id).map(lfgCard)}[ptab];
+    h=`${idCard(me,true)}${admin?'<p class="meta" style="margin:8px 0 0">Admin: you can remove any post, event, LFG or group.</p>':''}<div class="tabs" role="tablist">${['Posts','Pics','Events','LFG'].map(t=>`<button role="tab" data-pt="${t}" class="${ptab===t?'act':''}">${t}</button>`).join('')}</div>${lists.join('')||`<div class="empty">Nothing in ${ptab} yet.</div>`}`;}
+  main.innerHTML=h;};
 
-const shrink=(file,max=1080)=>new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/jpeg',.8))};im.src=r.result};r.readAsDataURL(file)});
+/* ---------- images ---------- */
+const shrink=(file,max=1000,qual=.72)=>new Promise((res,rej)=>{if(!/^image\//.test(file.type)){rej(new Error('type'));return}const r=new FileReader();r.onerror=rej;r.onload=()=>{const im=new Image();im.onerror=rej;im.onload=()=>{let k=Math.min(1,max/Math.max(im.width,im.height)),out='';for(let tries=0;tries<4;tries++){const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);out=c.toDataURL('image/jpeg',qual);if(out.length<600000)break;k*=.75;qual-=.08}res(out)};im.src=r.result};r.readAsDataURL(file)});
 
-let draftImg='',mode='post';
+/* ---------- create / edit sheets ---------- */
+let draftImg='',mode='post',dc=null,firstRun=false;
 const gameOpts=sel=>GAMES.map(g=>`<option ${g===sel?'selected':''}>${esc(g)}</option>`).join('');
-const openSheet=md=>{mode=md;draftImg='';const m=S.me;let f='';
-  if(md==='edit'){f=`<h2 id="shT" style="margin:0 0 6px;font-family:'Chakra Petch'">Edit my ID</h2>
-    ${[['name','Gamer name'],['tagline','Tagline'],['team','Team'],['rank','Rank'],['char','Main character'],['platform','Platform'],['twitch','Twitch username'],['youtube','YouTube handle'],['discord','Discord name']].map(([k,l])=>`<label for="f-${k}">${l}</label><input id="f-${k}" value="${esc(m[k])}">`).join('')}
+const openSheet=(md,first)=>{mode=md;draftImg='';firstRun=!!first;const m=me;let f='';
+  if(md==='edit'){f=`<h2 id="shT" style="margin:0 0 6px;font-family:'Chakra Petch'">${first?'Make your gamer ID':'Edit my ID'}</h2>${first?'<p class="meta" style="margin:0">This is what other players see. You can change it any time.</p>':''}
+    ${[['name','Gamer name',24],['tagline','Tagline',60],['team','Team',30],['rank','Rank',30],['char','Main character',30],['platform','Platform',20],['twitch','Twitch username',30],['youtube','YouTube handle',40],['discord','Discord name',40]].map(([k,l,n])=>`<label for="f-${k}">${l}</label><input id="f-${k}" maxlength="${n}" value="${esc(m[k])}">`).join('')}
     <label for="f-main">Main game</label><select id="f-main">${gameOpts(m.main)}</select>
-    <label for="f-games">Other games (comma separated)</label><input id="f-games" value="${esc(m.games.join(', '))}">`;}
+    <label for="f-games">Other games (comma separated)</label><input id="f-games" maxlength="200" value="${esc((m.games||[]).join(', '))}">`;}
   else{f=`<h2 id="shT" style="margin:0 0 10px;font-family:'Chakra Petch'">Create</h2>
     <div class="seg">${[['post','Post'],['event','Event'],['lfg','LFG']].map(([k,l])=>`<button data-mode="${k}" class="${md===k?'on':''}">${l}</button>`).join('')}</div>
     <label for="f-game">Game</label><select id="f-game">${gameOpts(filter==='All'?m.main:filter)}</select>
-    ${md==='event'?`<label for="f-title">Event name</label><input id="f-title" placeholder="Friday fight night"><label for="f-when">When</label><input id="f-when" placeholder="Fri, Dec 12 · 8 PM"><label for="f-where">Where</label><input id="f-where" placeholder="Online">`:''}
-    ${md==='lfg'?`<label for="f-spots">Group size</label><select id="f-spots">${[2,3,4,5,6].map(n=>`<option ${n===4?'selected':''}>${n}</option>`).join('')}</select>`:''}
-    <label for="f-text">${md==='event'?'Details':md==='lfg'?'What you need':'Say something'}</label><textarea id="f-text" placeholder="${md==='lfg'?'Need 2 for ranked tonight':'GG last night, here are the highlights'}"></textarea>
+    ${md==='event'?`<label for="f-title">Event name</label><input id="f-title" maxlength="80" placeholder="Friday fight night"><label for="f-when">When</label><input id="f-when" maxlength="60" placeholder="Fri, Dec 12 · 8 PM"><label for="f-where">Where</label><input id="f-where" maxlength="60" placeholder="Online, or Zero Cool in LSC">`:''}
+    ${md==='lfg'?`<label for="f-spots">Group size</label><select id="f-spots">${[2,3,4,5,6,8,10].map(n=>`<option ${n===4?'selected':''}>${n}</option>`).join('')}</select>`:''}
+    <label for="f-text">${md==='event'?'Details':md==='lfg'?'What you need':'Say something'}</label><textarea id="f-text" maxlength="${md==='post'?2000:600}" placeholder="${md==='lfg'?'Need 2 for ranked tonight':'GG last night, here are the highlights'}"></textarea>
     ${md!=='lfg'?`<label for="f-img">${md==='event'?'Flyer':'Picture'}</label><input id="f-img" type="file" accept="image/*" style="padding-top:9px"><img id="prev" class="pic prev" alt="" hidden>`:''}`;}
-  shBody.innerHTML=f+`<div class="err" id="err"></div><div class="seg" style="margin-top:6px"><button data-close="1">Cancel</button><button class="btn-go" data-submit="1">${md==='edit'?'Save ID':'Post'}</button></div>`;
+  shBody.innerHTML=f+`<div class="err" id="err" role="alert"></div><div class="seg" style="margin-top:6px">${first?'':'<button data-close="1">Cancel</button>'}<button class="btn-go" data-submit="1">${md==='edit'?'Save ID':'Post'}</button></div>`;
   sheet.classList.add('open');};
-const closeSheet=()=>{sheet.classList.remove('open');dc=null};
-const v=id=>(document.getElementById(id)?.value||'').trim();
-const submit=()=>{const m=S.me,err=document.getElementById('err');
+const closeSheet=()=>{if(firstRun)return;sheet.classList.remove('open');dc=null};
+const v=id=>($(id)?.value||'').trim();
+let busy=false;
+const submit=async()=>{if(busy)return;const err=$('err'),btn=shBody.querySelector('[data-submit]');const go=async fn=>{busy=true;btn.textContent='Saving…';try{await fn();firstRun=false;closeSheet();render();scrollTo(0,0)}catch(e){err.textContent=e&&e.code==='permission-denied'?'Not allowed. Your text or picture may be too long.':'Couldn\'t save. Check your connection and try again.';console.warn(e);btn.textContent='Try again'}busy=false};
   if(mode==='edit'){if(!v('f-name')){err.textContent='Enter a gamer name.';return}
-    const old=m.name;['name','tagline','team','rank','char','platform','twitch','youtube','discord'].forEach(k=>m[k]=v('f-'+k));m.main=v('f-main');m.games=v('f-games').split(',').map(s=>s.trim()).filter(Boolean);
-    [...S.posts,...S.lfg].forEach(x=>{if(x.by===old)x.by=m.name});S.events.forEach(e=>{if(e.host===old)e.host=m.name});S.clans.forEach(c=>{if(c.owner===old)c.owner=m.name});}
+    const nm={...me};['name','tagline','team','rank','char','platform','twitch','youtube','discord'].forEach(k=>nm[k]=v('f-'+k));nm.main=v('f-main');nm.games=v('f-games').split(',').map(s=>s.trim()).filter(Boolean).slice(0,12);nm.at=TS();
+    await go(async()=>{await db.collection('qs_users').doc(U.uid).set(nm);me=nm;userCache[U.uid]=nm});}
   else if(mode==='post'){if(!v('f-text')&&!draftImg){err.textContent='Add some text or a picture first.';return}
-    S.posts.unshift({id:uid(),by:m.name,game:v('f-game'),text:v('f-text'),img:draftImg,likes:0,liked:false,time:'now',cmts:[]});view='home';}
+    await go(()=>db.collection('qs_posts').add({uid:U.uid,by:me.name,game:v('f-game'),text:v('f-text'),img:draftImg,likes:[],nc:0,at:TS()}).then(()=>{view='home'}));}
   else if(mode==='event'){if(!v('f-title')||!v('f-when')){err.textContent='Enter an event name and when it is.';return}
-    S.events.unshift({id:uid(),title:v('f-title'),game:v('f-game'),when:v('f-when'),where:v('f-where')||'Online',host:m.name,going:0,interested:0,me:'g',flyer:draftImg||flyer(v('f-title').toUpperCase().slice(0,18),v('f-game')+' · '+v('f-when').slice(0,20)),photos:[]});view='events';}
+    await go(()=>db.collection('qs_events').add({uid:U.uid,host:me.name,title:v('f-title'),game:v('f-game'),when:v('f-when'),where:v('f-where')||'Online',text:v('f-text'),flyer:draftImg,going:[U.uid],interested:[],np:0,at:TS()}).then(()=>{view='events'}));}
   else{if(!v('f-text')){err.textContent='Say what kind of group you need.';return}
-    S.lfg.unshift({id:uid(),by:m.name,game:v('f-game'),text:v('f-text'),spots:+v('f-spots'),filled:1,joined:false,time:'now'});view='lfg';}
-  save();closeSheet();render();scrollTo(0,0);};
+    await go(()=>db.collection('qs_lfg').add({uid:U.uid,by:me.name,game:v('f-game'),text:v('f-text'),spots:+v('f-spots'),joined:[],at:TS()}).then(()=>{view='lfg'}));}};
 
-const clanTag=()=>{const c=S.clans.find(c=>c.owner===S.me.name)||S.clans.find(c=>c.joined);return c?c.name.split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase():''};
-const openPlay=()=>{const t=clanTag(),n=((t?'['+t+'] ':'')+S.me.name).slice(0,16);
+const clanSheet=()=>{const c=dc,custom=!KINDS.includes(c.kind);
+  const img=(k,l)=>`<label>${l}</label><div class="row">${okImg(c[k])?`<img src="${c[k]}" alt="" style="width:${k==='avatar'?56:120}px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`:''}<label class="addph" style="aspect-ratio:auto;height:44px;flex:1;margin:0">${c[k]?'Change':'Upload'} ${l.toLowerCase()}<input type="file" accept="image/*" hidden data-ci="${k}"></label>${c[k]?`<button data-imgdel="${k}">Remove</button>`:''}</div>`;
+  shBody.innerHTML=`<h2 id="shT" style="margin:0 0 6px;font-family:'Chakra Petch'">${c.id?'Customize your group':'Start a group'}</h2>
+  <label for="k-name">Group name</label><input id="k-name" data-k="name" maxlength="40" value="${esc(c.name)}" placeholder="Night Owls">
+  <label for="k-kind">Call it a</label><select id="k-kind" data-k="kindSel">${KINDS.map(k=>`<option ${!custom&&c.kind===k?'selected':''}>${k}</option>`).join('')}<option value="__c" ${custom?'selected':''}>Something else</option></select>
+  ${custom?`<label for="k-kc">Your word</label><input id="k-kc" data-k="kind" maxlength="20" value="${esc(c.kind==='__c'?'':c.kind)}" placeholder="Family, Syndicate, House">`:''}
+  <label for="k-genre">Genre</label><select id="k-genre" data-k="genre">${GENRES.map(g=>`<option ${c.genre===g?'selected':''}>${g}</option>`).join('')}</select>
+  <label for="k-game">Main game</label><input id="k-game" data-k="game" maxlength="40" list="gl" value="${esc(c.game)}" placeholder="Any game"><datalist id="gl">${GAMES.map(g=>`<option value="${esc(g)}">`).join('')}</datalist>
+  <label for="k-about">About</label><textarea id="k-about" data-k="about" maxlength="600" placeholder="Who you are and who you're looking for">${esc(c.about)}</textarea>
+  ${img('avatar','Profile picture')}${img('banner','Banner')}${img('bg','Page background')}
+  <label>Sections</label>
+  ${c.sections.map((s,i)=>`<div class="card" style="padding:10px;margin-bottom:8px;background:var(--bg)"><input data-st="${i}" maxlength="40" value="${esc(s.title)}" placeholder="Section title" aria-label="Section title"><textarea data-sb="${i}" maxlength="1500" placeholder="Rules, schedule, roster, requirements" aria-label="Section text" style="margin-top:6px;height:80px">${esc(s.body)}</textarea>
+    <div class="acts" style="margin-top:6px"><button data-su="${i}" aria-label="Move up">↑</button><button data-sd="${i}" aria-label="Move down">↓</button><button data-sx="${i}">Delete</button></div></div>`).join('')}
+  ${c.sections.length<12?'<button data-sadd="1" style="width:100%">+ Add section</button>':''}
+  <div class="err" id="err" role="alert"></div><div class="seg" style="margin-top:6px"><button data-close="1">Cancel</button><button class="btn-go" data-csave="1">${c.id?'Save changes':'Create group'}</button></div>`;
+  sheet.classList.add('open');};
+const openClanSheet=id=>{const c=id?K.find(x=>x.id===id):null;mode='clan';firstRun=false;
+  dc=c?{id:c.id,name:c.name,kind:c.kind,genre:c.genre,game:c.game,about:c.about,avatar:c.avatar||'',banner:c.banner||'',bg:bgCache[c.id]||'',sections:JSON.parse(JSON.stringify(c.sections||[]))}:{id:'',name:'',kind:'Clan',genre:'FPS',game:'',about:'',avatar:'',banner:'',bg:'',sections:[{title:'Rules',body:''}]};clanSheet()};
+const saveClan=async()=>{if(busy)return;const c=dc,err=$('err');
+  if(!c.name.trim()){err.textContent='Give your group a name.';return}
+  if(c.kind==='__c'||!String(c.kind).trim()){err.textContent='Enter what you call your group.';return}
+  const data={name:c.name.trim(),kind:String(c.kind).trim(),genre:c.genre,game:c.game.trim()||'Any game',about:c.about.trim(),avatar:c.avatar,banner:c.banner,sections:c.sections.filter(s=>s.title.trim()||s.body.trim()).map(s=>({title:s.title.trim(),body:s.body.trim()}))};
+  busy=true;const btn=shBody.querySelector('[data-csave]');btn.textContent='Saving…';
+  try{let id=c.id;
+    if(id){await db.collection('qs_clans').doc(id).update(data)}
+    else{const r=await db.collection('qs_clans').add({...data,owner:U.uid,ownerName:me.name,members:[U.uid],at:TS()});id=r.id}
+    const bref=db.collection('qs_clans').doc(id).collection('bg').doc('main');
+    if(c.bg!==(bgCache[id]||'')){if(c.bg)await bref.set({img:c.bg});else await bref.delete();bgCache[id]=c.bg}
+    openClan=id;view='clan';dc=null;sheet.classList.remove('open');render();scrollTo(0,0)}
+  catch(e){console.warn(e);err.textContent=e&&e.code==='permission-denied'?'Not allowed. Pictures may be too big; try smaller ones.':'Couldn\'t save. Check your connection and try again.';btn.textContent='Try again'}
+  busy=false};
+
+/* ---------- LSC 3D ---------- */
+const clanTag=()=>{const c=K.find(c=>c.owner===U.uid)||K.find(c=>(c.members||[]).includes(U.uid));return c?c.name.split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase():''};
+const openPlay=()=>{const t=clanTag(),n=((t?'['+t+'] ':'')+me.name).slice(0,16);
   try{const old=JSON.parse(localStorage.getItem('lsc_me')||'null')||{};localStorage.setItem('lsc_me',JSON.stringify({n,c:old.c|0}))}catch(e){}
   play.innerHTML=`<div class="playbar"><span style="font:600 16px/1.2 'Chakra Petch',sans-serif">Lucid State City <span class="meta">as ${esc(n)}</span></span><button data-exitplay="1">Exit to Quick Save</button></div>
-  <iframe src="../index.html" title="Lucid State City 3D world" allow="fullscreen; autoplay; pointer-lock"></iframe>
-  <p class="meta" style="margin:0;padding:6px 12px;background:var(--panel)">City not showing? It only loads once Quick Save is on your site, not in a preview.</p>`;
+  <iframe src="../index.html" title="Lucid State City 3D world" allow="fullscreen; autoplay"></iframe>`;
   play.classList.add('open')};
 const closePlay=()=>{play.classList.remove('open');play.innerHTML=''};
-const find=(arr,id)=>arr.find(x=>x.id===id);
-document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
+
+/* ---------- actions ---------- */
+const col={post:'qs_posts',event:'qs_events',lfg:'qs_lfg',clan:'qs_clans'};
+const arr=(on,uid)=>on?FV.arrayUnion(uid):FV.arrayRemove(uid);
+const togglePics=id=>{if(phSubs[id]){phSubs[id]();delete phSubs[id];render();return}
+  phSubs[id]=db.collection('qs_events').doc(id).collection('photos').orderBy('at','desc').limit(24).onSnapshot(s=>{PH[id]=s.docs.map(d=>({id:d.id,...d.data()}));softRender()},()=>{});render()};
+const toggleCmts=id=>{if(cmtSubs[id]){cmtSubs[id]();delete cmtSubs[id];render();return}
+  cmtSubs[id]=db.collection('qs_posts').doc(id).collection('cmts').orderBy('at','asc').limit(60).onSnapshot(s=>{C[id]=s.docs.map(d=>({id:d.id,...d.data()}));softRender()},()=>{});render()};
+document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t||!U)return;const d=t.dataset;
+  if(!d.del&&delArm){delArm=''}
   if(d.play)openPlay();
   else if(d.exitplay)closePlay();
-  else if(d.go){view=d.go;filter='All';try{location.hash=view}catch(x){}render();scrollTo(0,0)}
+  else if(d.go){view=d.go;filter='All';try{lastHash=view;location.hash=view}catch(x){}render();scrollTo(0,0)}
+  else if(d.user){viewUid=d.user;view=d.user===U.uid?'profile':'user';render();scrollTo(0,0)}
   else if(d.new)openSheet(d.new);
   else if(d.mode)openSheet(d.mode);
   else if(d.edit)openSheet('edit');
+  else if(d.out){subs.forEach(f=>f());subs=[];await auth.signOut()}
   else if(d.close)closeSheet();
   else if(d.submit)submit();
   else if(d.f){filter=d.f;render()}
-  else if(d.like){const p=find(S.posts,d.like);p.liked=!p.liked;p.likes+=p.liked?1:-1;save();render()}
-  else if(d.cm){openC[d.cm]=!openC[d.cm];render()}
-  else if(d.rsvp){const ev=find(S.events,d.rsvp);ev.me=ev.me===d.v?'':d.v;save();render()}
-  else if(d.join){const l=find(S.lfg,d.join);l.joined=!l.joined;save();render()}
-  else if(d.cj){const c=find(S.clans,d.cj);c.joined=!c.joined;save();render()}
+  else if(d.more){postLim+=20;listen()}
+  else if(d.like){const p=P.find(x=>x.id===d.like);if(!p)return;const on=!(p.likes||[]).includes(U.uid);db.collection('qs_posts').doc(p.id).update({likes:arr(on,U.uid)}).catch(fail)}
+  else if(d.cm)toggleCmts(d.cm);
+  else if(d.dc){const [pid,cid]=d.dc.split(':');try{await db.collection('qs_posts').doc(pid).collection('cmts').doc(cid).delete();await db.collection('qs_posts').doc(pid).update({nc:FV.increment(-1)})}catch(x){fail(x)}}
+  else if(d.rsvp){const ev=E.find(x=>x.id===d.rsvp);if(!ev)return;const cur=(ev.going||[]).includes(U.uid)?'g':(ev.interested||[]).includes(U.uid)?'i':'',nx=cur===d.v?'':d.v;
+    db.collection('qs_events').doc(ev.id).update({going:arr(nx==='g',U.uid),interested:arr(nx==='i',U.uid)}).catch(fail)}
+  else if(d.pics)togglePics(d.pics);
+  else if(d.join){const l=L.find(x=>x.id===d.join);if(!l)return;db.collection('qs_lfg').doc(l.id).update({joined:arr(!(l.joined||[]).includes(U.uid),U.uid)}).catch(fail)}
+  else if(d.cj){const c=K.find(x=>x.id===d.cj);if(!c)return;db.collection('qs_clans').doc(c.id).update({members:arr(!(c.members||[]).includes(U.uid),U.uid)}).catch(fail)}
+  else if(d.del){if(delArm!==d.del){delArm=d.del;render();return}delArm='';const [k,id]=d.del.split(':');db.collection(col[k]).doc(id).delete().then(()=>{if(k==='clan'){view='comms';render()}toast('Deleted')}).catch(fail)}
+  else if(d.pt){ptab=d.pt;render()}
   else if(d.clan){openClan=d.clan;view='clan';render();scrollTo(0,0)}
   else if(d.newclan)openClanSheet('');
   else if(d.editclan)openClanSheet(d.editclan);
   else if(d.g){cg=d.g;render()}
   else if(d.imgdel){dc[d.imgdel]='';clanSheet()}
-  else if(d.sadd){dc.sections.push({id:uid(),title:'',body:''});clanSheet()}
+  else if(d.sadd){dc.sections.push({title:'',body:''});clanSheet()}
   else if(d.sx){dc.sections.splice(+d.sx,1);clanSheet()}
-  else if(d.su||d.sd){const i=+(d.su??d.sd),j=d.su!==undefined?i-1:i+1,a=dc.sections;if(j>=0&&j<a.length){[a[i],a[j]]=[a[j],a[i]];clanSheet()}}
+  else if(d.su!==undefined||d.sd!==undefined){const i=+(d.su??d.sd),j=d.su!==undefined?i-1:i+1,a=dc.sections;if(j>=0&&j<a.length){[a[i],a[j]]=[a[j],a[i]];clanSheet()}}
   else if(d.csave)saveClan();
-  else if(d.pt){ptab=d.pt;render()}
 });
-document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset.addc)return;e.preventDefault();const t=f.t.value.trim();if(!t)return;find(S.posts,f.dataset.addc).cmts.push({by:S.me.name,t});save();render()});
+document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.addc)return;e.preventDefault();const box=f.querySelector('input'),t=box.value.trim().slice(0,500);if(!t)return;const pid=f.dataset.addc;box.value='';
+  try{await db.collection('qs_posts').doc(pid).collection('cmts').add({uid:U.uid,by:me.name,t,at:TS()});await db.collection('qs_posts').doc(pid).update({nc:FV.increment(1)})}catch(x){fail(x)}});
 document.addEventListener('change',async e=>{const t=e.target;
-  if(t.id==='f-img'&&t.files[0]){try{draftImg=await shrink(t.files[0]);const p=document.getElementById('prev');p.src=draftImg;p.hidden=false}catch(x){document.getElementById('err').textContent='That picture couldn\'t be loaded. Try another.'}}
-  if(dc&&t.dataset.ci&&t.files[0]){const k=t.dataset.ci;try{dc[k]=await shrink(t.files[0],k==='avatar'?400:1600);clanSheet()}catch(x){document.getElementById('err').textContent='That picture couldn\'t be loaded. Try another.'}}
+  if(t.id==='f-img'&&t.files[0]){try{draftImg=await shrink(t.files[0]);const p=$('prev');p.src=draftImg;p.hidden=false}catch(x){$('err').textContent='That picture couldn\'t be loaded. Try another.'}}
+  if(dc&&t.dataset.ci&&t.files[0]){const k=t.dataset.ci;try{dc[k]=await shrink(t.files[0],k==='avatar'?320:k==='banner'?1000:1200,k==='banner'?.65:.7);clanSheet()}catch(x){$('err').textContent='That picture couldn\'t be loaded. Try another.'}}
   if(dc&&t.dataset.k==='kindSel'){dc.kind=t.value;clanSheet()}
-  if(t.dataset.ph){const ev=find(S.events,t.dataset.ph);for(const f of [...t.files].slice(0,8)){try{ev.photos.push(await shrink(f))}catch(x){}}save();render()}
+  if(t.dataset.ph){const id=t.dataset.ph;let n=0;toast('Uploading pics…');for(const f of [...t.files].slice(0,6)){try{const img=await shrink(f);await db.collection('qs_events').doc(id).collection('photos').add({uid:U.uid,img,at:TS()});await db.collection('qs_events').doc(id).update({np:FV.increment(1)});n++}catch(x){console.warn(x)}}toast(n?n+(n===1?' pic added':' pics added'):'Couldn\'t add those pics.')}
 });
-sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeSheet()}});
 shBody.addEventListener('input',e=>{if(!dc)return;const t=e.target,d=t.dataset;
   if(d.k&&d.k!=='kindSel')dc[d.k]=t.value;else if(d.st)dc.sections[+d.st].title=t.value;else if(d.sb)dc.sections[+d.sb].body=t.value;});
-main.addEventListener('input',e=>{if(e.target.id==='cq'){cq=e.target.value.trim();document.getElementById('clist').innerHTML=clanList()}});
-document.getElementById('q').addEventListener('input',e=>{q=e.target.value.trim().toLowerCase();render()});
-addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h&&h!==view&&['home','events','lfg','comms','profile'].includes(h)){view=h;render()}});
-render();
-}
+main.addEventListener('input',e=>{if(e.target.id==='cq'){cq=e.target.value.trim();$('clist').innerHTML=clanList()}});
+sheet.addEventListener('click',e=>{if(e.target===sheet)closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(play.classList.contains('open'))closePlay();else closeSheet()}});
+$('q').addEventListener('input',e=>{q=e.target.value.trim().toLowerCase();render()});
+let lastHash='';addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(h===lastHash)return;lastHash=h;if(h&&h!==view&&['home','events','lfg','comms','profile'].includes(h)){view=h;render()}});
+})();
 </script>
 </body>
 </html>
