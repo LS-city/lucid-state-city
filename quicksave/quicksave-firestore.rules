@@ -9,6 +9,13 @@
       let b = resource.data.get(f, []).toSet();
       return a.difference(b).union(b.difference(a)).hasOnly([request.auth.uid]);
     }
+    // Staff: the owner plus anyone the owner adds to qs_mods.
+    function qsMod() { return isOwner() || (signedIn() && exists(/databases/$(database)/documents/qs_mods/$(request.auth.uid))); }
+    // Not currently banned (the owner can never be locked out).
+    function qsOk() {
+      return isOwner() || !exists(/databases/$(database)/documents/qs_bans/$(request.auth.uid))
+        || get(/databases/$(database)/documents/qs_bans/$(request.auth.uid)).data.until < request.time;
+    }
     function qsStep(f) { return qsN()[f] is int && (qsN()[f] == qsO()[f] + 1 || qsN()[f] == qsO()[f] - 1); }
 
     // Gamer ID cards.
@@ -21,57 +28,82 @@
     // Feed posts, with likes and comments.
     match /qs_posts/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().by, 24) && qsStr(qsN().game, 40)
+      allow create: if signedIn() && qsOk() && qsN().uid == me() && qsStr(qsN().by, 24) && qsStr(qsN().game, 40)
         && qsStr(qsN().text, 2000) && qsStr(qsN().img, 700000) && qsN().likes.size() == 0 && qsN().nc == 0;
-      allow update: if signedIn() && ((qsKeys().hasOnly(['likes']) && qsSelf('likes')) || (qsKeys().hasOnly(['nc']) && qsStep('nc')));
-      allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+      allow update: if signedIn() && qsOk() && ((qsKeys().hasOnly(['likes']) && qsSelf('likes')) || (qsKeys().hasOnly(['nc']) && qsStep('nc')));
+      allow delete: if signedIn() && (qsO().uid == me() || qsMod());
       match /cmts/{c} {
         allow read: if signedIn();
-        allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().by, 24) && qsStr(qsN().t, 500);
-        allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+        allow create: if signedIn() && qsOk() && qsN().uid == me() && qsStr(qsN().by, 24) && qsStr(qsN().t, 500);
+        allow delete: if signedIn() && (qsO().uid == me() || qsMod());
       }
     }
 
     // Events, RSVPs and event photo albums.
     match /qs_events/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().title, 80) && qsStr(qsN().when, 60) && qsStr(qsN().where, 60)
+      allow create: if signedIn() && qsOk() && qsN().uid == me() && qsStr(qsN().title, 80) && qsStr(qsN().when, 60) && qsStr(qsN().where, 60)
         && qsStr(qsN().text, 600) && qsStr(qsN().flyer, 700000) && qsN().going == [me()] && qsN().interested.size() == 0 && qsN().np == 0;
-      allow update: if signedIn() && ((qsKeys().hasOnly(['going', 'interested']) && qsSelf('going') && qsSelf('interested'))
+      allow update: if signedIn() && qsOk() && ((qsKeys().hasOnly(['going', 'interested']) && qsSelf('going') && qsSelf('interested'))
         || (qsKeys().hasOnly(['np']) && qsStep('np')));
-      allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+      allow delete: if signedIn() && (qsO().uid == me() || qsMod());
       match /photos/{p} {
         allow read: if signedIn();
-        allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().img, 700000);
-        allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+        allow create: if signedIn() && qsOk() && qsN().uid == me() && qsStr(qsN().img, 700000);
+        allow delete: if signedIn() && (qsO().uid == me() || qsMod());
       }
     }
 
     // Looking-for-group posts. The poster holds one spot.
     match /qs_lfg/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && qsN().uid == me() && qsStr(qsN().text, 600) && qsN().spots is int
+      allow create: if signedIn() && qsOk() && qsN().uid == me() && qsStr(qsN().text, 600) && qsN().spots is int
         && qsN().spots >= 2 && qsN().spots <= 10 && qsN().joined.size() == 0;
-      allow update: if signedIn() && qsKeys().hasOnly(['joined']) && qsSelf('joined') && qsN().joined.size() <= qsO().spots - 1;
-      allow delete: if signedIn() && (qsO().uid == me() || isOwner());
+      allow update: if signedIn() && qsOk() && qsKeys().hasOnly(['joined']) && qsSelf('joined') && qsN().joined.size() <= qsO().spots - 1;
+      allow delete: if signedIn() && (qsO().uid == me() || qsMod());
     }
 
     // Clans, squads, teams and guilds. Only the leader customizes; anyone can join or leave.
     match /qs_clans/{id} {
       allow read: if signedIn();
-      allow create: if signedIn() && qsN().owner == me() && qsN().members == [me()] && qsStr(qsN().name, 40) && qsN().name.size() > 0
+      allow create: if signedIn() && qsOk() && qsN().owner == me() && qsN().members == [me()] && qsStr(qsN().name, 40) && qsN().name.size() > 0
         && qsStr(qsN().kind, 20) && qsStr(qsN().about, 600) && qsStr(qsN().avatar, 150000) && qsStr(qsN().banner, 350000)
         && qsN().sections.size() <= 12;
-      allow update: if signedIn() && (
+      allow update: if signedIn() && qsOk() && (
         (qsKeys().hasOnly(['members']) && qsSelf('members') && qsO().owner != me())
         || (qsO().owner == me() && qsKeys().hasOnly(['name', 'kind', 'genre', 'game', 'about', 'avatar', 'banner', 'sections'])
             && qsStr(qsN().name, 40) && qsN().name.size() > 0 && qsStr(qsN().kind, 20) && qsStr(qsN().about, 600)
             && qsStr(qsN().avatar, 150000) && qsStr(qsN().banner, 350000) && qsN().sections.size() <= 12));
-      allow delete: if signedIn() && (qsO().owner == me() || isOwner());
+      allow delete: if signedIn() && (qsO().owner == me() || qsMod());
       match /bg/{x} {
         allow read: if signedIn();
         allow write: if signedIn() && get(/databases/$(database)/documents/qs_clans/$(id)).data.owner == me()
           && (request.resource == null || qsStr(qsN().img, 700000));
       }
+    }
+
+    // Blocks: each player's private block list.
+    match /qs_blocks/{uid} {
+      allow read, write: if signedIn() && me() == uid && (request.resource == null || qsN().get('ids', []).size() <= 500);
+    }
+
+    // Reports: anyone signed in can file one as themselves; only staff can read or handle them.
+    match /qs_reports/{id} {
+      allow create: if signedIn() && qsN().reporter == me() && qsN().status == 'open'
+        && qsStr(qsN().reason, 40) && qsStr(qsN().note, 500) && qsStr(qsN().text, 500) && qsStr(qsN().path, 200);
+      allow read, update, delete: if qsMod();
+    }
+
+    // Bans: a player can see their own ban; staff manage them.
+    match /qs_bans/{uid} {
+      allow get: if signedIn() && (me() == uid || qsMod());
+      allow list, write: if qsMod();
+    }
+
+    // Staff list: only the owner adds or removes staff.
+    match /qs_mods/{uid} {
+      allow get: if signedIn() && (me() == uid || qsMod());
+      allow list: if qsMod();
+      allow write: if isOwner();
     }
     // ================= end QUICK SAVE =================

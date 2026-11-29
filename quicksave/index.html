@@ -139,6 +139,7 @@ const auth=firebase.auth(),db=firebase.firestore(),FV=firebase.firestore.FieldVa
 
 let U=null,me=null,admin=false;
 let P=[],E=[],L=[],K=[],postLim=20,subs=[],cmtSubs={},C={},phSubs={},PH={},bgCache={},userCache={};
+let blocked=new Set(),blockNames={},isMod=false,ban=null,R=[],B=[],M=[],modTab='Reports',safeSubs=[];
 let view='home',filter='All',ptab='Posts',q='',cg='All',cq='',openClan='',viewUid='',delArm='',pending=false;
 try{const h=location.hash.slice(1);if(['home','events','lfg','comms','profile'].includes(h))view=h}catch(e){}
 
@@ -161,14 +162,32 @@ const showAuth=()=>{authEl.hidden=false;authEl.innerHTML=`<div class="card">
   $('aR').onclick=async()=>{if(!em()){say('Type your email above first.');return}try{await auth.sendPasswordResetEmail(em());say('Reset link sent. Check your email.')}catch(x){say(errText(x))}};
 };
 auth.getRedirectResult().catch(()=>{});
-auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];U=u;
+auth.onAuthStateChanged(async u=>{subs.forEach(f=>f());subs=[];safeSubs.forEach(f=>f());safeSubs=[];isMod=false;blocked=new Set();ban=null;U=u;
   if(!u){me=null;showAuth();return}
   admin=(u.email||'').toLowerCase()===ADMIN&&u.emailVerified;
   authEl.hidden=true;main.innerHTML='<div class="empty">Loading your save…</div>';
   try{const d=await db.collection('qs_users').doc(u.uid).get();me=d.exists?d.data():null}catch(e){me=null}
-  listen();
+  listen();listenSafety(u);
   if(!me){me={name:(u.displayName||'').slice(0,24),tagline:'',team:'',main:'Tekken 8',rank:'',char:'',platform:'Xbox',games:[],twitch:'',youtube:'',discord:'',qid:'QS-'+u.uid.slice(0,5).toUpperCase()};render();openSheet('edit',true)}else render();
 });
+
+/* ---------- safety: blocks, bans, staff ---------- */
+const listenSafety=async u=>{
+  safeSubs.push(db.collection('qs_blocks').doc(u.uid).onSnapshot(d=>{const x=d.exists?d.data():{};blocked=new Set(x.ids||[]);blockNames=x.names||{};softRender()},()=>{}));
+  safeSubs.push(db.collection('qs_bans').doc(u.uid).onSnapshot(d=>{ban=d.exists?d.data():null;softRender()},()=>{}));
+  try{isMod=admin||(await db.collection('qs_mods').doc(u.uid).get()).exists}catch(e){isMod=admin}
+  if(isMod){
+    safeSubs.push(db.collection('qs_reports').orderBy('at','desc').limit(150).onSnapshot(s=>{R=s.docs.map(d=>({id:d.id,...d.data()}));softRender()},e=>console.warn(e)));
+    safeSubs.push(db.collection('qs_bans').limit(200).onSnapshot(s=>{B=s.docs.map(d=>({id:d.id,...d.data()}));softRender()},e=>console.warn(e)));
+    if(admin)safeSubs.push(db.collection('qs_mods').onSnapshot(s=>{M=s.docs.map(d=>({id:d.id,...d.data()}));softRender()},e=>console.warn(e)));
+  }
+  softRender()};
+const vis=x=>!blocked.has(x.uid);
+const banned=()=>ban&&ban.until&&ban.until.toDate&&ban.until.toDate()>new Date();
+const banText=()=>{const d=ban.until.toDate();return d.getFullYear()>2900?'permanently':'until '+d.toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})};
+const setBlock=async(uid,name,on)=>{if(!uid||uid===U.uid)return;const ref=db.collection('qs_blocks').doc(U.uid);
+  const names={...blockNames};if(on)names[uid]=String(name||'Player').slice(0,24);else delete names[uid];
+  try{await ref.set({ids:on?FV.arrayUnion(uid):FV.arrayRemove(uid),names},{merge:false});toast(on?'Blocked. You won\'t see their stuff.':'Unblocked.')}catch(e){fail(e)}};
 
 /* ---------- live data ---------- */
 const listen=()=>{subs.forEach(f=>f());subs=[];
@@ -188,22 +207,22 @@ const toast=t=>{let el=$('toast');if(!el){el=document.createElement('div');el.id
 const NAV=[['home','Home','⌂'],['events','Events','▦'],['new','Post','+'],['lfg','LFG','⚑'],['comms','Clans','◎'],['profile','My ID','▣']];
 const isAct=k=>view===k||(k==='comms'&&view==='clan');
 const nav=()=>{
-  rail.innerHTML=NAV.filter(n=>n[0]!=='new').map(n=>`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}">${n[1]}</button>`).join('')+'<button class="btn-go" data-new="post" style="margin-top:8px">Create post</button><button data-play="1" style="margin-top:4px">▶ Play LSC 3D</button>';
+  rail.innerHTML=NAV.filter(n=>n[0]!=='new').map(n=>`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}">${n[1]}</button>`).join('')+(isMod?`<button data-go="mod" class="${view==='mod'?'act':''}">Mod desk${R.filter(r=>r.status==='open').length?' ('+R.filter(r=>r.status==='open').length+')':''}</button>`:'')+'<button class="btn-go" data-new="post" style="margin-top:8px">Create post</button><button data-play="1" style="margin-top:4px">▶ Play LSC 3D</button>';
   bnav.innerHTML=NAV.map(n=>n[0]==='new'?`<button class="plus" data-new="post" aria-label="Create">+</button>`:`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}"><span class="ico" aria-hidden="true">${n[2]}</span>${n[1]}</button>`).join('');
 };
 const match=(...f)=>!q||f.join(' ').toLowerCase().includes(q);
 const chips=()=>`<div class="chips">${['All',...GAMES].map(g=>`<button data-f="${esc(g)}" class="${filter===g?'on':''}">${esc(g)}</button>`).join('')}</div>`;
 const byGame=x=>filter==='All'||x.game===filter;
 const mine=x=>U&&x.uid===U.uid;
-const delBtn=(kind,x)=>(mine(x)||admin)?`<button data-del="${kind}:${x.id}" class="${delArm===kind+':'+x.id?'on':''}">${delArm===kind+':'+x.id?'Tap again to delete':'Delete'}</button>`:'';
+const delBtn=(kind,x)=>(mine(x)||isMod)?`<button data-del="${kind}:${x.id}" class="${delArm===kind+':'+x.id?'on':''}">${delArm===kind+':'+x.id?'Tap again to delete':'Delete'}</button>`:'';
 const who=(uid,name)=>`<button data-user="${esc(uid)}" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;flex:1;min-width:0"><div class="av">${esc(ini(name))}</div><div style="min-width:0"><div class="who">${esc(name)}</div>`;
 
 const postCard=p=>{const likes=p.likes||[],liked=U&&likes.includes(U.uid);return `<article class="card">
   <div class="row">${who(p.uid,p.by)}<div class="meta">${ago(p.at)}</div></div></button><span class="tag">${esc(p.game)}</span></div>
   ${p.text?`<p style="margin:10px 0 0;white-space:pre-wrap">${esc(p.text)}</p>`:''}
   ${okImg(p.img)?`<img class="pic" src="${okImg(p.img)}" alt="Picture posted by ${esc(p.by)}" loading="lazy">`:''}
-  <div class="acts"><button data-like="${p.id}" class="${liked?'on':''}">♥ ${likes.length}</button><button data-cm="${p.id}">Comments ${p.nc|0}</button>${delBtn('post',p)}</div>
-  ${cmtSubs[p.id]?`<div class="cmts">${(C[p.id]||[]).map(c=>`<p><b>${esc(c.by)}</b> ${esc(c.t)} ${(U&&c.uid===U.uid)||admin?`<button class="linkb" data-dc="${p.id}:${c.id}" style="min-height:0;font-size:12px">remove</button>`:''}</p>`).join('')||'<p class="meta">Be the first to comment.</p>'}
+  <div class="acts"><button data-like="${p.id}" class="${liked?'on':''}">♥ ${likes.length}</button><button data-cm="${p.id}">Comments ${p.nc|0}</button>${mine(p)?'':`<button data-rep="post:${p.id}">Report</button>`}${delBtn('post',p)}</div>
+  ${cmtSubs[p.id]?`<div class="cmts">${(C[p.id]||[]).filter(vis).map(c=>`<p><b>${esc(c.by)}</b> ${esc(c.t)} ${!mine(c)?`<button class="linkb" data-rep="cmt:${p.id}:${c.id}" style="min-height:0;font-size:12px">report</button>`:''} ${mine(c)||isMod?`<button class="linkb" data-dc="${p.id}:${c.id}" style="min-height:0;font-size:12px">remove</button>`:''}</p>`).join('')||'<p class="meta">Be the first to comment.</p>'}
     <form class="inrow" data-addc="${p.id}"><input name="t" maxlength="500" placeholder="Add a comment" aria-label="Comment"><button class="btn-go">Send</button></form></div>`:''}
 </article>`};
 
@@ -214,7 +233,7 @@ const eventCard=e=>{const g=e.going||[],i=e.interested||[],st=U&&g.includes(U.ui
   ${e.text?`<p style="margin:6px 0 0;white-space:pre-wrap">${esc(e.text)}</p>`:''}
   <p class="meta" style="margin:4px 0 0">${g.length} going · ${i.length} interested</p>
   <div class="acts"><button data-rsvp="${e.id}" data-v="g" class="${st==='g'?'on':''}" style="flex:1">Going</button><button data-rsvp="${e.id}" data-v="i" class="${st==='i'?'on':''}" style="flex:1">Interested</button></div>
-  <div class="acts"><button data-pics="${e.id}">${phSubs[e.id]?'Hide pics':'Event pics ('+(e.np|0)+')'}</button>${delBtn('event',e)}</div>
+  <div class="acts"><button data-pics="${e.id}">${phSubs[e.id]?'Hide pics':'Event pics ('+(e.np|0)+')'}</button>${mine(e)?'':`<button data-rep="event:${e.id}">Report</button>`}${delBtn('event',e)}</div>
   ${phSubs[e.id]?`<div class="album">${(PH[e.id]||[]).map((p,n)=>`<img src="${okImg(p.img)}" alt="Event photo ${n+1}" loading="lazy">`).join('')}<label class="addph">+ Add pics<input type="file" accept="image/*" multiple hidden data-ph="${e.id}"></label></div>`:''}
 </article>`};
 
@@ -223,7 +242,7 @@ const lfgCard=l=>{const j=l.joined||[],f=1+j.length,inn=U&&j.includes(U.uid),own
   <p style="margin:10px 0 0;white-space:pre-wrap">${esc(l.text)}</p>
   <div class="row" style="justify-content:space-between;margin-top:8px"><div><div class="meta">${f} of ${l.spots} spots</div><div class="spots">${Array.from({length:l.spots},(_,n)=>`<i class="${n<f?'f':''}"></i>`).join('')}</div></div>
   ${own?'<span class="tag">Your group</span>':`<button data-join="${l.id}" class="${inn?'on':'btn-go'}" ${full?'disabled':''}>${inn?'Joined':full?'Full':'Join'}</button>`}</div>
-  ${delBtn('lfg',l)?`<div class="acts">${delBtn('lfg',l)}</div>`:''}
+  <div class="acts">${own?'':`<button data-rep="lfg:${l.id}">Report</button>`}${delBtn('lfg',l)}</div>
 </article>`};
 
 const idCard=(m,own)=>{const tw=String(m.twitch||'').replace(/[^\w]/g,''),yt=String(m.youtube||'').replace(/[^\w.-]/g,'');return `<section class="id" aria-label="Gamer ID card">
@@ -239,7 +258,7 @@ const idCard=(m,own)=>{const tw=String(m.twitch||'').replace(/[^\w]/g,''),yt=Str
 const cav=(c,sz)=>okImg(c.avatar)?`<img src="${okImg(c.avatar)}" alt="" style="width:${sz}px;height:${sz}px;border-radius:${sz/4}px;object-fit:cover;border:2px solid var(--teal);flex:none;background:var(--panel2)">`:`<div class="av" style="width:${sz}px;height:${sz}px;font-size:${sz/2.6}px;border-radius:${sz/4}px;border:2px solid var(--teal)">${esc(ini(c.name))}</div>`;
 const mem=c=>{const n=(c.members||[]).length;return n+(n===1?' member':' members')};
 const clanList=()=>{const s=(cq||q).toLowerCase();
-  const list=K.filter(c=>cg==='All'||c.genre===cg).filter(c=>!s||[c.name,c.kind,c.game,c.genre,c.about].join(' ').toLowerCase().includes(s));
+  const list=K.filter(c=>!blocked.has(c.owner)).filter(c=>cg==='All'||c.genre===cg).filter(c=>!s||[c.name,c.kind,c.game,c.genre,c.about].join(' ').toLowerCase().includes(s));
   return list.map(c=>{const inn=U&&(c.members||[]).includes(U.uid),own=U&&c.owner===U.uid;return `<article class="card" style="padding:0;overflow:hidden">
     <button data-clan="${c.id}" style="all:unset;display:block;cursor:pointer;width:100%" aria-label="Open ${esc(c.name)}">
       ${okImg(c.banner)?`<img src="${okImg(c.banner)}" alt="" loading="lazy" style="display:block;width:100%;height:96px;object-fit:cover">`:'<div style="height:56px;background:var(--panel2)"></div>'}
@@ -256,31 +275,33 @@ const clanPage=c=>{if(!c)return '<button data-go="comms">← All clans</button><
       <div class="row" style="align-items:flex-end;gap:14px">${cav(c,80)}<div style="flex:1"><span class="tag">${esc(c.kind)}</span><div style="font:600 26px/1.1 'Chakra Petch',sans-serif;margin-top:6px">${esc(c.name)}</div></div></div>
       <p class="meta" style="margin:10px 0 0">${esc(c.genre)} · ${esc(c.game)} · ${mem(c)} · Led by ${esc(c.ownerName)}</p>
       <p style="margin:8px 0 0;white-space:pre-wrap">${esc(c.about)}</p>
-      <div class="acts">${own?`<button class="btn-go" data-editclan="${c.id}" style="flex:1">Customize ${esc(c.kind.toLowerCase())}</button>`:`<button data-cj="${c.id}" class="${inn?'on':'btn-go'}" style="flex:1">${inn?'Joined':'Join '+esc(c.kind.toLowerCase())}</button>`}${delBtn('clan',{...c,uid:c.owner})}</div>
+      <div class="acts">${own?`<button class="btn-go" data-editclan="${c.id}" style="flex:1">Customize ${esc(c.kind.toLowerCase())}</button>`:`<button data-cj="${c.id}" class="${inn?'on':'btn-go'}" style="flex:1">${inn?'Joined':'Join '+esc(c.kind.toLowerCase())}</button>`}${own?'':`<button data-rep="clan:${c.id}">Report</button>`}${delBtn('clan',{...c,uid:c.owner})}</div>
     </div>
     ${(c.sections||[]).map(s=>`<section class="card" style="margin:0 14px 12px"><h3 style="margin:0 0 6px;font:600 18px/1.2 'Chakra Petch',sans-serif;color:var(--teal)">${esc(s.title)}</h3><p style="margin:0;white-space:pre-wrap">${esc(s.body)}</p></section>`).join('')||(own?'<div class="card" style="margin:0 14px"><p class="meta" style="margin:0">Add sections like Rules, Schedule or Roster from Customize.</p></div>':'')}
   </div>`};
 
 /* ---------- views ---------- */
 const render=()=>{if(!U||!me)return;nav();let h='';
-  if(view==='home'){const list=P.filter(byGame).filter(p=>match(p.by,p.game,p.text));
+  if(view==='home'){const list=P.filter(vis).filter(byGame).filter(p=>match(p.by,p.game,p.text));
     h=`<h1>Your feed</h1>${chips()}<button class="card" data-new="post" style="width:100%;text-align:left;display:flex;gap:10px;align-items:center;min-height:60px"><span class="av">${esc(ini(me.name))}</span><span class="meta">Post a pic, flyer or highlight</span></button>
     ${list.map(postCard).join('')||'<div class="empty">No posts here yet. Be the first.</div>'}${P.length>=postLim?'<button data-more="1" style="width:100%">Load more</button>':''}`;}
-  else if(view==='events'){const list=E.filter(byGame).filter(e=>match(e.title,e.game,e.host));
+  else if(view==='events'){const list=E.filter(vis).filter(byGame).filter(e=>match(e.title,e.game,e.host));
     h=`<h1>Events</h1><p class="sub">Tournaments, fight nights and meetups. Post your pics after.</p>${chips()}<button class="btn-go" data-new="event" style="width:100%;margin-bottom:14px">Create event</button>${list.map(eventCard).join('')||'<div class="empty">No events here yet.</div>'}`;}
-  else if(view==='lfg'){const list=L.filter(byGame).filter(l=>match(l.by,l.game,l.text));
+  else if(view==='lfg'){const list=L.filter(vis).filter(byGame).filter(l=>match(l.by,l.game,l.text));
     h=`<h1>Looking for group</h1><p class="sub">Find teammates for tonight.</p>${chips()}<button class="btn-go" data-new="lfg" style="width:100%;margin-bottom:14px">Post LFG</button>${list.map(lfgCard).join('')||'<div class="empty">Nobody is looking right now. Start a group.</div>'}`;}
   else if(view==='comms'){h=`<h1>Clans</h1><p class="sub">Clans, squads, teams and guilds for every game.</p>
     <input id="cq" type="search" placeholder="Search by name, game or type" value="${esc(cq)}" aria-label="Search clans">
     <div class="chips" style="padding-top:10px">${['All',...GENRES].map(g=>`<button data-g="${esc(g)}" class="${cg===g?'on':''}">${esc(g)}</button>`).join('')}</div>
     <button class="btn-go" data-newclan="1" style="width:100%;margin-bottom:14px">Start your own group</button><div id="clist">${clanList()}</div>`;}
   else if(view==='clan'){h=clanPage(K.find(c=>c.id===openClan))}
+  else if(view==='mod'&&isMod){h=modDesk()}
   else if(view==='user'&&viewUid!==U.uid){const m=userCache[viewUid];
     if(!m){h='<div class="empty">Loading gamer ID…</div>';db.collection('qs_users').doc(viewUid).get().then(d=>{userCache[viewUid]=d.exists?d.data():{name:'Unknown player',qid:'?',games:[]};render()}).catch(()=>{})}
-    else h=`<button data-go="home" style="margin-bottom:12px">← Back</button>${idCard(m,false)}<h2 style="font:600 18px 'Chakra Petch';margin:18px 0 10px">Recent posts</h2>${P.filter(p=>p.uid===viewUid).map(postCard).join('')||'<div class="empty">No recent posts.</div>'}`;}
+    else h=`<button data-go="home" style="margin-bottom:12px">← Back</button>${idCard(m,false)}<div class="acts">${blocked.has(viewUid)?`<button data-blk="${esc(viewUid)}" data-on="0">Unblock</button>`:`<button data-blk="${esc(viewUid)}" data-on="1">Block</button>`}<button data-rep="user:${esc(viewUid)}">Report player</button></div>${blocked.has(viewUid)?'<div class="empty">You blocked this player. Their posts are hidden from you.</div>':''}<h2 style="font:600 18px 'Chakra Petch';margin:18px 0 10px">Recent posts</h2>${blocked.has(viewUid)?'':P.filter(p=>p.uid===viewUid).map(postCard).join('')||'<div class="empty">No recent posts.</div>'}`;}
   else{view=view==='user'?'profile':view;const id=U.uid;
     const lists={Posts:P.filter(p=>p.uid===id).map(postCard),Pics:P.filter(p=>p.uid===id&&p.img).map(postCard),Events:E.filter(e=>e.uid===id).map(eventCard),LFG:L.filter(l=>l.uid===id).map(lfgCard)}[ptab];
-    h=`${idCard(me,true)}${admin?'<p class="meta" style="margin:8px 0 0">Admin: you can remove any post, event, LFG or group.</p>':''}<div class="tabs" role="tablist">${['Posts','Pics','Events','LFG'].map(t=>`<button role="tab" data-pt="${t}" class="${ptab===t?'act':''}">${t}</button>`).join('')}</div>${lists.join('')||`<div class="empty">Nothing in ${ptab} yet.</div>`}`;}
+    h=`${idCard(me,true)}${isMod?'<button data-go="mod" class="btn-go" style="width:100%;margin-top:10px">Open mod desk</button>':''}${blocked.size?`<details class="card" style="margin-top:12px"><summary style="cursor:pointer">Blocked players (${blocked.size})</summary>${[...blocked].map(id=>`<div class="row" style="justify-content:space-between;margin-top:8px"><span>${esc(blockNames[id]||'Player')}</span><button data-blk="${esc(id)}" data-on="0">Unblock</button></div>`).join('')}</details>`:''}<div class="tabs" role="tablist">${['Posts','Pics','Events','LFG'].map(t=>`<button role="tab" data-pt="${t}" class="${ptab===t?'act':''}">${t}</button>`).join('')}</div>${lists.join('')||`<div class="empty">Nothing in ${ptab} yet.</div>`}`;}
+  if(banned())h=`<div class="card" style="border-color:var(--coral)"><b style="color:var(--coral)">Your account is suspended ${banText()}.</b><p class="meta" style="margin:4px 0 0">You can look around, but you can't post, comment, join or create anything.${ban.reason?' Reason: '+esc(ban.reason):''}</p></div>`+h;
   main.innerHTML=h;};
 
 /* ---------- images ---------- */
@@ -289,7 +310,7 @@ const shrink=(file,max=1000,qual=.72,cap=600000)=>new Promise((res,rej)=>{if(!/^
 /* ---------- create / edit sheets ---------- */
 let draftImg='',mode='post',dc=null,firstRun=false;
 const gameOpts=sel=>GAMES.map(g=>`<option ${g===sel?'selected':''}>${esc(g)}</option>`).join('');
-const openSheet=(md,first)=>{mode=md;draftImg='';firstRun=!!first;const m=me;let f='';
+const openSheet=(md,first)=>{if(banned()&&md!=='edit'){toast('Your account is suspended '+banText()+'.');return}mode=md;draftImg='';firstRun=!!first;const m=me;let f='';
   if(md==='edit'){f=`<h2 id="shT" style="margin:0 0 6px;font-family:'Chakra Petch'">${first?'Make your gamer ID':'Edit my ID'}</h2>${first?'<p class="meta" style="margin:0">This is what other players see. You can change it any time.</p>':''}
     ${[['name','Gamer name',24],['tagline','Tagline',60],['team','Team',30],['rank','Rank',30],['char','Main character',30],['platform','Platform',20],['twitch','Twitch username',30],['youtube','YouTube handle',40],['discord','Discord name',40]].map(([k,l,n])=>`<label for="f-${k}">${l}</label><input id="f-${k}" maxlength="${n}" value="${esc(m[k])}">`).join('')}
     <label for="f-main">Main game</label><select id="f-main">${gameOpts(m.main)}</select>
@@ -349,6 +370,64 @@ const saveClan=async()=>{if(busy)return;const c=dc,err=$('err');
   catch(e){console.warn(e);err.textContent=e&&e.code==='permission-denied'?'Not allowed. Pictures may be too big; try smaller ones.':'Couldn\'t save. Check your connection and try again.';btn.textContent='Try again'}
   busy=false};
 
+/* ---------- reports ---------- */
+const REASONS=['Spam or scam','Harassment or bullying','Hate speech','Sexual content','Violence or threats','Cheating or impersonation','Something else'];
+let repT=null;
+const target=key=>{const [k,a,b]=key.split(':');let x;
+  if(k==='post'){x=P.find(p=>p.id===a);return x&&{kind:'post',path:'qs_posts/'+a,tuid:x.uid,tname:x.by,text:x.text||'(picture post)'}}
+  if(k==='cmt'){x=(C[a]||[]).find(c=>c.id===b);return x&&{kind:'comment',path:'qs_posts/'+a+'/cmts/'+b,tuid:x.uid,tname:x.by,text:x.t}}
+  if(k==='event'){x=E.find(e=>e.id===a);return x&&{kind:'event',path:'qs_events/'+a,tuid:x.uid,tname:x.host,text:x.title+(x.text?' — '+x.text:'')}}
+  if(k==='lfg'){x=L.find(l=>l.id===a);return x&&{kind:'LFG',path:'qs_lfg/'+a,tuid:x.uid,tname:x.by,text:x.text}}
+  if(k==='clan'){x=K.find(c=>c.id===a);return x&&{kind:'group',path:'qs_clans/'+a,tuid:x.owner,tname:x.ownerName,text:x.name+' — '+(x.about||'')}}
+  if(k==='user'){x=userCache[a];return x&&{kind:'player',path:'qs_users/'+a,tuid:a,tname:x.name,text:x.tagline||''}}
+  return null};
+const openReport=key=>{const t=target(key);if(!t){toast('That is gone already.');return}repT=t;mode='report';firstRun=false;
+  shBody.innerHTML=`<h2 id="shT" style="margin:0 0 6px;font-family:'Chakra Petch'">Report ${esc(t.kind)}</h2>
+  <p class="meta" style="margin:0 0 6px">By ${esc(t.tname)}. Our staff will review it. ${esc(t.tname)} won't see who reported.</p>
+  <fieldset style="border:0;padding:0;margin:0"><legend class="meta" style="margin:8px 0 4px">What's wrong?</legend>
+  ${REASONS.map((r,i)=>`<label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px;margin:0;min-height:40px"><input type="radio" name="rr" value="${esc(r)}" style="width:20px;height:20px" ${i===0?'':''}> ${esc(r)}</label>`).join('')}</fieldset>
+  <label for="r-note">More details (optional)</label><textarea id="r-note" maxlength="500" placeholder="What happened?"></textarea>
+  ${t.tuid!==U.uid?`<label style="display:flex;gap:10px;align-items:center;color:var(--ink);font-size:16px;min-height:40px"><input type="checkbox" id="r-blk" style="width:20px;height:20px"> Also block ${esc(t.tname)}</label>`:''}
+  <div class="err" id="err" role="alert"></div><div class="seg" style="margin-top:6px"><button data-close="1">Cancel</button><button class="btn-go" data-sendrep="1">Send report</button></div>`;
+  sheet.classList.add('open')};
+const sendReport=async()=>{if(busy)return;const t=repT,r=shBody.querySelector('input[name=rr]:checked');if(!r){$('err').textContent='Pick what\'s wrong first.';return}
+  busy=true;try{await db.collection('qs_reports').add({reporter:U.uid,rname:me.name,kind:t.kind,path:t.path,tuid:t.tuid,tname:t.tname,text:String(t.text||'').slice(0,500),reason:r.value,note:v('r-note').slice(0,500),status:'open',at:TS()});
+    if($('r-blk')&&$('r-blk').checked)await setBlock(t.tuid,t.tname,true);
+    sheet.classList.remove('open');toast('Report sent. Thanks for keeping Quick Save safe.')}catch(e){$('err').textContent='Couldn\'t send. Check your connection and try again.';console.warn(e)}busy=false};
+
+/* ---------- mod desk ---------- */
+const BANS=[['1 day',1],['7 days',7],['30 days',30],['Permanent',0]];
+const modDesk=()=>{const open=R.filter(r=>r.status==='open'),done=R.filter(r=>r.status!=='open');
+  const tabs=['Reports','Handled','Bans',...(admin?['Staff']:[])];
+  const rcard=r=>`<article class="card">
+    <div class="row" style="justify-content:space-between"><span class="tag">${esc(r.kind)}</span><span class="meta">${ago(r.at)}${r.status!=='open'?' · '+esc(r.status)+(r.by?' by '+esc(r.by):''):''}</span></div>
+    <p style="margin:8px 0 0"><b>${esc(r.reason)}</b></p>
+    <p class="meta" style="margin:2px 0 0">Against <button class="linkb" data-user="${esc(r.tuid)}">${esc(r.tname)}</button> · reported by ${esc(r.rname)}</p>
+    ${r.text?`<blockquote style="margin:8px 0 0;padding:8px 10px;border-left:3px solid var(--teal);background:var(--bg);border-radius:0;white-space:pre-wrap">${esc(r.text)}</blockquote>`:''}
+    ${r.note?`<p style="margin:8px 0 0;font-size:15px">“${esc(r.note)}”</p>`:''}
+    ${r.status==='open'?`<div class="acts"><button data-mact="dismiss:${r.id}">Dismiss</button>${r.kind!=='player'?`<button data-mact="remove:${r.id}">Remove ${esc(r.kind)}</button>`:''}</div>
+    <div class="acts"><span class="meta" style="align-self:center">Ban:</span>${BANS.map(([l,d])=>`<button data-mban="${r.id}:${d}">${l}</button>`).join('')}</div>`:''}
+  </article>`;
+  let body='';
+  if(modTab==='Reports')body=open.map(rcard).join('')||'<div class="empty">No open reports. All clear.</div>';
+  else if(modTab==='Handled')body=done.slice(0,60).map(rcard).join('')||'<div class="empty">Nothing handled yet.</div>';
+  else if(modTab==='Bans')body=B.map(b=>{const d=b.until&&b.until.toDate?b.until.toDate():null,live=d&&d>new Date();return `<article class="card"><div class="row" style="justify-content:space-between"><div><div class="who">${esc(b.name)}</div><div class="meta">${live?(d.getFullYear()>2900?'Permanent':'Until '+d.toLocaleString()):'Expired'} · by ${esc(b.by)}</div></div><button data-unban="${b.id}">Unban</button></div>${b.reason?`<p class="meta" style="margin:6px 0 0">${esc(b.reason)}</p>`:''}</article>`}).join('')||'<div class="empty">Nobody is banned.</div>';
+  else body=`<div class="card"><p style="margin:0 0 8px">Staff can review reports, remove anything and ban players. Only you can add or remove staff.</p>
+    <form class="inrow" id="addmod"><input id="modqid" placeholder="Their gamer ID, like QS-AB12C" aria-label="Gamer ID number"><button class="btn-go">Add staff</button></form><div class="err" id="moderr"></div></div>
+    ${M.map(m=>`<article class="card"><div class="row" style="justify-content:space-between"><div><div class="who">${esc(m.name)}</div><div class="meta">#${esc(m.qid)}</div></div><button data-unmod="${m.id}">Remove</button></div></article>`).join('')||'<div class="empty">No staff yet. It\'s just you.</div>'}`;
+  return `<h1>Mod desk</h1><p class="sub">${admin?'You run this.':'Staff tools.'} Reporters stay anonymous to the people they report.</p>
+  <div class="tabs" role="tablist">${tabs.map(t=>`<button role="tab" data-mtab="${t}" class="${modTab===t?'act':''}">${t}${t==='Reports'&&open.length?' ('+open.length+')':''}</button>`).join('')}</div>${body}`};
+const modAct=async(kind,rid,days)=>{const r=R.find(x=>x.id===rid);if(!r)return;const ref=db.collection('qs_reports').doc(rid);
+  try{if(kind==='dismiss'){await ref.update({status:'dismissed',by:me.name})}
+    else if(kind==='remove'){await db.doc(r.path).delete().catch(e=>{if(e.code!=='not-found')throw e});
+      if(r.kind==='comment'){const pid=r.path.split('/')[1];await db.collection('qs_posts').doc(pid).update({nc:FV.increment(-1)}).catch(()=>{})}
+      await ref.update({status:'removed',by:me.name});toast('Removed.')}
+    else if(kind==='ban'){if(r.tuid===U.uid){toast('You can\'t ban yourself.');return}
+      const until=days?new Date(Date.now()+days*864e5):new Date('3000-01-01');
+      await db.collection('qs_bans').doc(r.tuid).set({name:r.tname,until:firebase.firestore.Timestamp.fromDate(until),reason:r.reason,by:me.name,at:TS()});
+      await ref.update({status:'banned',by:me.name});toast(r.tname+' banned '+(days?'for '+days+(days===1?' day':' days'):'permanently')+'.')}}
+  catch(e){fail(e)}};
+
 /* ---------- LSC 3D ---------- */
 const clanTag=()=>{const c=K.find(c=>c.owner===U.uid)||K.find(c=>(c.members||[]).includes(U.uid));return c?c.name.split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase():''};
 const openPlay=()=>{const t=clanTag(),n=((t?'['+t+'] ':'')+me.name).slice(0,16);
@@ -398,8 +477,19 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
   else if(d.sx){dc.sections.splice(+d.sx,1);clanSheet()}
   else if(d.su!==undefined||d.sd!==undefined){const i=+(d.su??d.sd),j=d.su!==undefined?i-1:i+1,a=dc.sections;if(j>=0&&j<a.length){[a[i],a[j]]=[a[j],a[i]];clanSheet()}}
   else if(d.csave)saveClan();
+  else if(d.rep){if(banned()){toast('Your account is suspended '+banText()+'.');return}openReport(d.rep)}
+  else if(d.sendrep)sendReport();
+  else if(d.blk){const nm=(userCache[d.blk]||{}).name||blockNames[d.blk];setBlock(d.blk,nm,d.on==='1')}
+  else if(d.mtab){modTab=d.mtab;render()}
+  else if(d.mact){const [k,id]=d.mact.split(':');modAct(k,id)}
+  else if(d.mban){const [id,days]=d.mban.split(':');modAct('ban',id,+days)}
+  else if(d.unban){db.collection('qs_bans').doc(d.unban).delete().then(()=>toast('Unbanned.')).catch(fail)}
+  else if(d.unmod){db.collection('qs_mods').doc(d.unmod).delete().then(()=>toast('Removed from staff.')).catch(fail)}
 });
-document.addEventListener('submit',async e=>{const f=e.target;if(!f.dataset.addc)return;e.preventDefault();const box=f.querySelector('input'),t=box.value.trim().slice(0,500);if(!t)return;const pid=f.dataset.addc;box.value='';
+document.addEventListener('submit',async e=>{const f=e.target;if(f.id==='addmod'){e.preventDefault();const id=($('modqid').value||'').trim().toUpperCase().replace(/^#/,'');const er=$('moderr');if(!/^QS-[A-Z0-9]{5}$/.test(id)){er.textContent='Enter a gamer ID like QS-AB12C.';return}
+  try{const q=await db.collection('qs_users').where('qid','==',id).limit(2).get();if(q.empty){er.textContent='No player with that gamer ID.';return}if(q.size>1){er.textContent='Two players share that ID. Contact support.';return}const d=q.docs[0];if(d.id===U.uid){er.textContent='That\'s you.';return}
+    await db.collection('qs_mods').doc(d.id).set({name:d.data().name,qid:id,at:TS()});toast(d.data().name+' is now staff.')}catch(x){er.textContent='Couldn\'t add them. Try again.';console.warn(x)}return}
+  if(!f.dataset.addc)return;e.preventDefault();const box=f.querySelector('input'),t=box.value.trim().slice(0,500);if(!t)return;const pid=f.dataset.addc;box.value='';
   try{await db.collection('qs_posts').doc(pid).collection('cmts').add({uid:U.uid,by:me.name,t,at:TS()});await db.collection('qs_posts').doc(pid).update({nc:FV.increment(1)})}catch(x){fail(x)}});
 document.addEventListener('change',async e=>{const t=e.target;
   if(t.id==='f-img'&&t.files[0]){try{draftImg=await shrink(t.files[0]);const p=$('prev');p.src=draftImg;p.hidden=false}catch(x){$('err').textContent='That picture couldn\'t be loaded. Try another.'}}
