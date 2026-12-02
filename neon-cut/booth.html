@@ -139,6 +139,11 @@ kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padd
           <button class="primary" id="saveSes" disabled>⬇ Save session WAV</button>
           <button id="clearSes">Clear this session</button>
         </div>
+        <label class="chk" style="justify-content:space-between">Save as
+          <select id="fmt" style="width:auto">
+            <option value="mp3" selected>MP3 (fits ElevenLabs 10 MB limit)</option>
+            <option value="wav">WAV (best quality, big files)</option>
+          </select></label>
         <label class="chk"><input type="checkbox" id="trim" checked> Trim silence at start and end of each take</label>
         <p class="hint" id="saveName"></p>
       </div>
@@ -449,12 +454,44 @@ function wav(parts,rate,gap){
   let o=44;parts.forEach((p,i)=>{if(i)o+=g*2;for(let k=0;k<p.length;k++){const x=Math.max(-1,Math.min(1,p[k]));v.setInt16(o,x<0?x*32768:x*32767,true);o+=2}});
   return new Blob([buf],{type:'audio/wav'});
 }
+// ---------- MP3 (lamejs, loaded on first use) ----------
+const MP3_KBPS=128,MAX_BYTES=9.5*1024*1024;
+let lameP=null;
+function loadLame(){
+  if(window.lamejs)return Promise.resolve();
+  if(!lameP)lameP=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js';s.onload=()=>res();s.onerror=()=>{lameP=null;rej(new Error('load'))};document.head.appendChild(s)});
+  return lameP;
+}
+function mp3(parts,rate,gap){
+  const enc=new lamejs.Mp3Encoder(1,rate,MP3_KBPS),out=[],blk=1152;
+  const push=b=>{if(b.length)out.push(new Uint8Array(b))};
+  const feed=f=>{const i16=new Int16Array(f.length);for(let k=0;k<f.length;k++){const x=Math.max(-1,Math.min(1,f[k]));i16[k]=x<0?x*32768:x*32767}
+    for(let k=0;k<i16.length;k+=blk)push(enc.encodeBuffer(i16.subarray(k,k+blk)))};
+  const sil=new Float32Array(Math.floor(rate*gap));
+  parts.forEach((p,i)=>{if(i&&sil.length)feed(sil);feed(p)});
+  push(enc.flush());
+  return new Blob(out,{type:'audio/mpeg'});
+}
+const estMp3=samples=>samples/48000*MP3_KBPS*1000/8;
+async function encodeAndSave(parts,rate,gap,base){
+  const fmt=$('fmt').value;
+  if(fmt==='wav'){download(wav(parts,rate,gap),base+'.wav');return}
+  try{await loadLame()}catch(e){toast('Couldn’t load the MP3 encoder. Check your internet, or save as WAV.');return}
+  toast('Encoding MP3…');await new Promise(r=>setTimeout(r,30));
+  // split into parts that stay under the 10 MB upload limit, at line boundaries
+  const groups=[[]];let size=0;const g=Math.floor(rate*gap);
+  parts.forEach(p=>{const s=estMp3((p.length+g)*48000/rate);if(groups[groups.length-1].length&&size+s>MAX_BYTES){groups.push([]);size=0}groups[groups.length-1].push(p);size+=s});
+  groups.forEach((gr,i)=>download(mp3(gr,rate,gap),base+(groups.length>1?'_part'+(i+1):'')+'.mp3'));
+  if(groups.length>1)toast('Saved '+groups.length+' MP3 parts, each under 10 MB. Upload all of them.');
+}
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Saved '+name+' to your Downloads')}
-const sesName=()=>ses.file+'_take'+(+$('takeNo').value||1)+'.wav';
+const sesBase=()=>ses.file+'_take'+(+$('takeNo').value||1);
+const sesName=()=>sesBase()+'.'+$('fmt').value;
 $('saveSes').onclick=()=>{
   const tk=takes[ses.id],idx=Object.keys(tk).map(Number).sort((a,b)=>a-b);if(!idx.length)return;
-  download(wav(idx.map(i=>tk[i].d),tk[idx[0]].rate,ses.gap||.6),sesName());
+  encodeAndSave(idx.map(i=>tk[i].d),tk[idx[0]].rate,ses.gap||.6,sesBase());
 };
+$('fmt').onchange=()=>render();
 $('clearSes').onclick=()=>{
   if(!Object.keys(takes[ses.id]).length)return;
   if($('clearSes').dataset.arm!=='1'){$('clearSes').dataset.arm='1';$('clearSes').textContent='Tap again to clear';setTimeout(()=>{$('clearSes').dataset.arm='';$('clearSes').textContent='Clear this session'},3000);return}
@@ -474,7 +511,7 @@ function render(){
   const done=Object.keys(tk).length;
   $('sDone').textContent=done+' / '+ses.items.length;$('sBar').style.width=(done/ses.items.length*100)+'%';
   $('sLen').textContent=fmt(dur(ses));$('saveSes').disabled=!done;
-  $('saveName').textContent='Saves as '+sesName()+', every recorded line in order with short gaps.';
+  $('saveName').textContent='Saves as '+sesName()+', every recorded line in order with short gaps.'+($('fmt').value==='mp3'?' Long sessions split into _part1, _part2… so each file stays under 10 MB.':'');
   const all=SESSIONS.reduce((a,s)=>a+dur(s),0);$('allLen').textContent=fmt(all);$('allBar').style.width=Math.min(100,all/1800*100)+'%';
   $('list').innerHTML=ses.items.map((x,i)=>'<div class="row'+(i===cur?' on':'')+(tk[i]?' done':'')+'" data-i="'+i+'"><span class="n">'+(tk[i]?'✓':i+1)+'</span><span class="t">'+(x.free?'<i>Freestyle · </i>':'')+esc(x.t)+'</span><span class="a">'+(tk[i]?'<span class="d">'+fmt(tk[i].d.length/tk[i].rate,true)+'</span><button data-a="p">▷</button><button data-a="s" title="Save this line as its own WAV">⬇</button>':'')+'</span></div>').join('');
 }
@@ -482,7 +519,7 @@ $('tabs').onclick=e=>{const b=e.target.closest('[data-s]');if(!b||recOn)return;s
 $('list').onclick=e=>{
   const r=e.target.closest('.row');if(!r||recOn)return;const i=+r.dataset.i,a=e.target.dataset.a;
   if(a==='p'){playTake(i);return}
-  if(a==='s'){const t=takes[ses.id][i];download(wav([t.d],t.rate,0),ses.file+'_line'+(i+1)+'.wav');return}
+  if(a==='s'){const t=takes[ses.id][i];encodeAndSave([t.d],t.rate,0,ses.file+'_line'+(i+1));return}
   cur=i;render();
 };
 $('prev').onclick=()=>{if(!recOn&&cur>0){cur--;render()}};
