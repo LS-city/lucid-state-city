@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEON CUT — Voice Booth</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Grotesk:wght@400;500;700&family=VT323&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a late-night recording booth, focused and calm, the script is the star
+IDEA: a neon "ON AIR" booth with a teleprompter card
+PICTURE: the big prompt card with the line you're reading, plus a live level meter
+COLOUR and TYPE: Neon Cut's own night palette (pink, cyan on deep purple), Bebas / Space Grotesk / VT323
+LAYOUT: top bar (mic + meter), session tabs, prompt card, then the line list
+*/
+:root{--bg:#0a0614;--panel:#130c22;--panel2:#1c1331;--line:#2e2249;--text:#f1ecff;--muted:#9d92bd;--pink:#ff3ea5;--cyan:#2fe6ff;--green:#46f29a;--amber:#ffc94a;--r:12px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 'Space Grotesk',system-ui,sans-serif;overflow-x:clip}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:32px;letter-spacing:3px;line-height:1}
+.logo span{color:var(--pink);text-shadow:0 0 14px rgba(255,62,165,.55)}
+.logo em{font-style:normal;color:var(--cyan);text-shadow:0 0 14px rgba(47,230,255,.45)}
+.logo small{font-size:20px;color:var(--muted);letter-spacing:2px;margin-left:8px}
+a.btn,button{font:inherit;font-size:14px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;min-height:44px;white-space:nowrap}
+button:hover,a.btn:hover{border-color:var(--pink)}
+button:focus-visible,a.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.primary{background:var(--pink);border-color:var(--pink);color:#22000f;font-weight:700}
+button.cyan{background:transparent;border-color:var(--cyan);color:var(--cyan)}
+select,input[type=number]{font:inherit;font-size:16px;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
+main{max-width:1240px;margin:0 auto;padding:16px 20px 40px;display:flex;flex-direction:column;gap:16px}
+.bar{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px}
+.mic{display:flex;gap:8px;align-items:center}
+.mic select{flex:1}
+.meter{display:flex;flex-direction:column;gap:4px}
+.mtrack{position:relative;height:14px;border-radius:7px;background:var(--panel2);overflow:hidden;border:1px solid var(--line)}
+.mfill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,var(--green) 0 60%,var(--amber) 80%,var(--pink) 100%);transition:width .05s linear}
+.mpeak{position:absolute;top:0;bottom:0;width:2px;background:#fff;left:0}
+.mzone{position:absolute;top:0;bottom:0;left:70%;width:20%;border-left:1px dashed rgba(255,255,255,.35);border-right:1px dashed rgba(255,255,255,.35)}
+.mtxt{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.mtxt b{font-family:'VT323',monospace;font-size:20px;font-weight:400;color:var(--text)}
+.take{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+.take input{width:70px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.tab{flex:none;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 14px}
+.tab small{color:var(--muted);font-size:13px}
+.tab.on{border-color:var(--pink);box-shadow:0 0 0 1px var(--pink) inset}
+.tab.on small{color:var(--pink)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px}
+.card{position:relative;background:radial-gradient(120% 140% at 0% 0%,#2a0f45 0,var(--panel) 55%);border:1px solid var(--line);border-radius:var(--r);padding:22px 24px;min-height:340px;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.card.rec{border-color:var(--pink);box-shadow:0 0 0 1px var(--pink) inset,0 0 40px rgba(255,62,165,.25)}
+.onair{position:absolute;top:16px;right:16px;font-family:'Bebas Neue';letter-spacing:3px;font-size:22px;padding:2px 12px;border-radius:6px;border:2px solid var(--line);color:var(--muted)}
+.card.rec .onair{border-color:var(--pink);color:#fff;background:var(--pink);box-shadow:0 0 18px var(--pink)}
+@media (prefers-reduced-motion:no-preference){.card.rec .onair{animation:pulse 1.2s ease-in-out infinite}@keyframes pulse{50%{opacity:.55}}}
+.kind{font-size:13px;color:var(--cyan);letter-spacing:1px}
+.kind b{color:var(--text);font-weight:500}
+.prompt{font-size:clamp(24px,3.2vw,38px);line-height:1.25;font-weight:500;text-wrap:balance;flex:1;display:flex;align-items:center}
+.tip{color:var(--muted);font-size:14px}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ctrl .rec{min-width:170px;font-size:16px}
+.time{font-family:'VT323',monospace;font-size:28px;color:var(--pink);margin-left:auto}
+.side{display:flex;flex-direction:column;gap:12px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.box h3{margin:0 0 10px;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:var(--cyan);font-weight:500}
+.prog{height:10px;border-radius:5px;background:var(--panel2);overflow:hidden;margin:6px 0 10px}
+.prog>div{height:100%;width:0;background:linear-gradient(90deg,var(--pink),var(--cyan))}
+.stat{display:flex;justify-content:space-between;font-size:14px;color:var(--muted)}
+.stat b{color:var(--text);font-weight:500}
+.col{display:flex;flex-direction:column;gap:8px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px}
+.chk input{accent-color:var(--pink);width:18px;height:18px}
+.hint{color:var(--muted);font-size:13px;line-height:1.5;margin:8px 0 0}
+kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px}
+.list{display:flex;flex-direction:column;gap:6px}
+.row{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer}
+.row.on{border-color:var(--cyan)}
+.row .n{font-family:'VT323';font-size:20px;color:var(--muted);text-align:center}
+.row.done .n{color:var(--green)}
+.row .t{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .t i{color:var(--cyan);font-style:normal}
+.row .a{display:flex;gap:4px;align-items:center}
+.row .a button{min-height:34px;padding:4px 10px;font-size:13px}
+.row .d{font-size:13px;color:var(--muted)}
+.gate{background:var(--panel);border:1px dashed var(--cyan);border-radius:var(--r);padding:16px 18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.gate p{margin:0;flex:1;min-width:240px;color:var(--muted)}
+.gate p b{color:var(--text)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:var(--panel2);border:1px solid var(--pink);padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:60;max-width:90vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%)}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}.bar{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo"><span>NEON</span> <em>CUT</em><small>VOICE BOOTH</small></div>
+  <a class="btn" href="./">← Back to editor</a>
+</header>
+
+<main>
+  <div class="gate" id="gate">
+    <p><b>Turn on your mic to start.</b> The booth records raw audio with your browser's auto volume, noise removal and echo cancellation switched off, which is what a voice clone needs.</p>
+    <button class="primary" id="connect">🎙 Turn on mic</button>
+  </div>
+
+  <div class="bar">
+    <div class="mic"><select id="dev" aria-label="Microphone"><option>Microphone (turn on mic first)</option></select></div>
+    <div class="meter">
+      <div class="mtrack"><div class="mzone" title="Aim your peaks here (-18 to -6 dB)"></div><div class="mfill" id="mfill"></div><div class="mpeak" id="mpeak"></div></div>
+      <div class="mtxt"><span id="mmsg">Peaks should land in the dashed zone</span><b id="mdb">-∞ dB</b></div>
+    </div>
+    <label class="take">Take #<input type="number" id="takeNo" min="1" max="99" value="1"></label>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+
+  <div class="stage">
+    <div class="card" id="card">
+      <div class="onair">ON AIR</div>
+      <div class="kind" id="kind"></div>
+      <div class="prompt" id="prompt"></div>
+      <div class="tip" id="tip"></div>
+      <div class="ctrl">
+        <button id="prev" title="Previous line (←)">◀</button>
+        <button class="primary rec" id="rec" disabled>● Record</button>
+        <button id="next" title="Next line (→)">▶</button>
+        <button class="cyan" id="play" disabled>▷ Play take</button>
+        <span class="time" id="time">00:00.0</span>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="box">
+        <h3>This session</h3>
+        <div class="stat"><span>Lines recorded</span><b id="sDone">0 / 0</b></div>
+        <div class="prog"><div id="sBar"></div></div>
+        <div class="stat"><span>Audio so far</span><b id="sLen">00:00</b></div>
+        <div class="col" style="margin-top:12px">
+          <button class="primary" id="saveSes" disabled>⬇ Save session WAV</button>
+          <button id="clearSes">Clear this session</button>
+        </div>
+        <label class="chk"><input type="checkbox" id="trim" checked> Trim silence at start and end of each take</label>
+        <p class="hint" id="saveName"></p>
+      </div>
+      <div class="box">
+        <h3>All sessions</h3>
+        <div class="stat"><span>Total audio</span><b id="allLen">00:00</b></div>
+        <div class="prog"><div id="allBar"></div></div>
+        <p class="hint">Goal: 30 min minimum, 2–3 hours for the best clone. Recordings live in this tab only, so save each session before you close it.</p>
+      </div>
+      <p class="hint">Keys: <kbd>Space</kbd> record / stop (stopping moves to the next line), <kbd>←</kbd><kbd>→</kbd> change line, <kbd>P</kbd> play take.</p>
+    </aside>
+  </div>
+
+  <div class="list" id="list"></div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const SESSIONS=[
+ {id:'s1',file:'S1_hype',name:'1 · Hype gaming',tip:'High energy, stream voice. Smile while you talk.',lines:[
+  "Yo, what's good everybody, welcome back to the stream! Grab a drink, get comfy, we are going crazy tonight.",
+  "No way. No way! Did you see that? That was the cleanest clutch of my entire life!",
+  "Okay okay okay, he's one shot, he's one shot. Push him, push him, push him! Let's go!",
+  "Chat, I'm telling you right now, this boss is not ready for what's about to happen.",
+  "Bro, I had him! I literally had him. How did that not hit?",
+  "Shout out to everybody in the chat tonight. Seriously, y'all are the reason I keep doing this.",
+  "New follower! Welcome in, welcome in. Pull up a chair, you picked a good night.",
+  "Alright, real talk, that was embarrassing. We're not gonna talk about that one.",
+  "Three rounds left. Three. If we take this next one, we're in the finals. Let's lock in.",
+  "Hold on, hold on, I think there's a secret room behind this wall. Watch this.",
+  "That's a raid! Thank you so much for the raid, welcome to everybody coming in!",
+  "I need everybody to type one in chat if you saw that. One in chat right now.",
+  "Okay, plan is simple. I go left, you go right, we meet in the middle and we clean house.",
+  "Down bad. Super down bad. But we are not giving up, because we never give up.",
+  "GG. Good game, good game. Honestly, respect to the other team, they played that perfectly.",
+  "You hear that? That's the sound of a comeback loading.",
+  "If you're new here, I'm Rassir. We play games, we talk, we have fun. That's the whole vibe.",
+  "Ten minutes until the giveaway, so don't you dare leave.",
+  "Wait, why is the screen shaking? Why is it shaking? Oh no. Oh no no no.",
+  "And that's the stream! Thank y'all for hanging out. Same time next week, be safe out there."],
+  free:["Tell the story of your best gaming moment ever, like you're telling chat.","Hype up a game you love to someone who's never played it.","Rant about the most annoying boss or level you've ever played."]},
+ {id:'s2',file:'S2_chill',name:'2 · Chill narration',tip:'Calm, warm, steady. Like a late-night video essay.',lines:[
+  "Most people never think about where their stuff comes from. Today, we're going to change that.",
+  "It started small. One idea, one notebook, and a lot of late nights.",
+  "Here's the thing nobody tells you about starting over: it doesn't feel brave. It just feels quiet.",
+  "In the next few minutes, I'll walk you through exactly how this works, step by step.",
+  "First, open the settings menu. You'll find it in the top right corner, under the gear icon.",
+  "Now, this part is important, so take your time with it.",
+  "Before we get into it, let's talk about why this even matters.",
+  "The city never really sleeps. It just gets quieter, and the lights get louder.",
+  "Rain hit the window in slow, heavy drops, and for once, nobody was in a hurry.",
+  "If you've ever felt stuck, like every day is the same day on repeat, this one's for you.",
+  "The numbers don't lie. Prices went up, paychecks didn't, and people had to choose.",
+  "So what can you actually do about it? Turns out, more than you'd think.",
+  "Let's slow down for a second and look at the bigger picture.",
+  "That's where things get interesting.",
+  "Three things to remember: start small, stay consistent, and don't compare your chapter one to someone else's chapter twenty.",
+  "Thanks for watching. If this helped, you know what to do. I'll see you in the next one.",
+  "Take a deep breath. Let your shoulders drop. You're right where you need to be.",
+  "Welcome to the tutorial. By the end of this video, you'll know how to build your first scene from scratch.",
+  "Some places feel like home the second you walk in. This was one of them.",
+  "And just like that, the night was over. But the story was just getting started."],
+  free:["Explain how you set up your stream, calmly, like a tutorial.","Describe your neighborhood at night.","Talk about why you're building NEON HARVEST and who it's for."]},
+ {id:'s3',file:'S3_story',name:'3 · Storytelling',tip:'Read each line in the feeling shown in brackets, and really mean it.',lines:[
+  "(happy) I couldn't stop smiling. After all that work, it finally happened.",
+  "(sad) He packed the last box, looked around the empty room, and turned off the light.",
+  "(angry) Don't tell me to calm down. You knew. You knew the whole time and you said nothing.",
+  "(scared, quiet) Something moved in the hallway. Not a sound. Just a shadow, sliding under the door.",
+  "(surprised) Wait, you're telling me it was him? This whole time?",
+  "(tired) Another double shift. Another night counting the register while everyone else is asleep.",
+  "(hopeful) Maybe tomorrow's different. Maybe this is the one that works.",
+  "(sarcastic) Oh great. Perfect. Exactly what I needed today.",
+  "(proud) Look at that. We built that. From nothing.",
+  "(whisper) Keep your voice down. If they hear us, it's over.",
+  "(laughing) No, stop, I can't, you did not just say that.",
+  "(serious) Listen to me carefully, because I'm only going to say this once.",
+  "(nervous) Um, okay, so, I've never actually done this before. Bear with me.",
+  "(confident) I know exactly what I'm doing. Watch.",
+  "(heartbroken) I kept waiting for the call. It never came.",
+  "(excited) Pack your bags. We're leaving tonight.",
+  "Short story, one take: The shop closed at two, but Marcus always stayed until three. He'd count the drawer twice, sweep the floor once, and sit on the counter with the lights half off. That was his hour. No customers, no owner yelling about numbers, just the hum of the fridge and the neon sign buzzing in the window. That night, someone knocked. He didn't move at first. Nobody knocks at three in the morning. Then it came again, slower this time, almost polite. He opened the door, and there was nobody there. Just a small envelope on the mat with his name on it, written in handwriting he hadn't seen in ten years."],
+  free:["Tell a funny story from one of your jobs.","Tell the story of a time something went completely wrong, and how it turned out."]},
+ {id:'s4',file:'S4_trailer',name:'4 · Trailer & ads',tip:'Trailer lines deep, slow and dramatic. Ads friendly and upbeat. Pause at "..."',lines:[
+  "In a world where every choice has a price...","One city. One night. No way out.","They took everything from him. Now he's taking it back.","This winter... the game changes.","Some legends are born. Others are built.","Coming soon.","The rooftops belong to whoever's brave enough to climb.","Every hero has a breaking point. This is his.","Rated M for Mature. Available now on Steam.","Don't blink.",
+  "Tired of choosing between paying the bills and treating yourself? We get it.","Fresh, fast, and right around the corner. Stop by today.","Download the app now, free on Google Play.","This weekend only, everything in store is twenty percent off.","Your stream. Your world. Your rules.","Real people. Real prices. No games. Well... a few games.","Click the link in the description to learn more.","Looking for something different? You just found it.","Made by gamers, for gamers.","Call today. Our team is standing by."],
+  free:["Make up a trailer for one of your games, like it's playing in a movie theater.","Do a fake radio ad for the smoke shop or your stream."]},
+ {id:'s5',file:'S5_lore',name:'5 · NEON HARVEST lore',tip:'Narrator low and cinematic. Give each character its own attitude.',lines:[
+  "Narrator: Up here, above the smog, the rooftops hum with stolen power.","Narrator: Down below, the city sleeps. Up here, we print.","Narrator: Every chip that comes off the line is a little piece of freedom.","Narrator: They call it the harvest. Not because we grow anything. Because we take back what's ours.","Narrator: The neon never goes off. Neither do we.","Narrator: One rooftop. One printer. One shot at changing everything.",
+  "Mentor: Slow down, kid. A rushed print is a wasted print.","Mentor: I've seen crews come and go. The ones who last are the ones who listen.","Mentor: Keep your head low and your lights on.",
+  "Rival: Nice little setup you got here. Be a shame if somebody unplugged it.","Rival: You really think you can outprint me? On that junk?","Rival: Enjoy the view while it lasts.",
+  "Shopkeeper: Ayy, welcome back! What are we buying tonight?","Shopkeeper: Fresh stock, just came in. Don't ask me where it came from.","Shopkeeper: Pleasure doing business. Come back soon, you hear?",
+  "Game: Print complete.","Game: Not enough credits.","Game: New rooftop unlocked.","Game: Warning: power levels critical.","Game: Mission failed. Try again?"],
+  free:["Explain NEON HARVEST to a new player in your own words: what it is, how you play, why it matters."]},
+ {id:'s6',file:'S6_assistant',name:'6 · Sounds & assistant',tip:'Clear, friendly and even. Say question pairs both ways.',lines:[
+  "The quick brown fox jumped over the lazy dog's back twice.","She sells shiny seashells by the chilly shore each June.","Thick fog rolled through the valley, hiding the old church tower.","Judge Vaughn measured the beige garage with a yellow ruler.","Few people knew why the zebra chewed the purple thread.","Our boy enjoyed the noisy toy, though it annoyed the cook.","Thursday's weather: sixty-eight degrees, with a breeze from the north.","The pleasure of leisure is usually worth the treasure.","Whether or not the whale was white, the wheel kept turning.","Ask Rick to fix the six thick sticks by Wednesday.",
+  "Your total is forty-two dollars and seventy-five cents.","Your appointment is on Tuesday, March fourteenth, at three thirty p.m.","Call us at 1-800-555-0199.","Order number 7, 3, 9, 1, 4, 8.","In 2026, over one million players joined in the first year.","Turn left in five hundred feet, then continue for two point three miles.",
+  "Hi there! How can I help you today?","Sorry, I didn't quite catch that. Could you say it one more time?","Got it. I've added that to your cart.","Your order has shipped and should arrive by Friday.","Please hold while I connect you to the next available agent.","Is there anything else I can help you with?","Thanks for calling. Have a great day!","For billing, press one. For technical support, press two.","Your password has been reset. Check your email for next steps.",
+  "You're coming tonight. / You're coming tonight?","It's finished. / It's finished?","That's the price. / That's the price?"],
+  free:[]},
+ {id:'demo',file:'Demo_reel',name:'Demo reel',tip:'Record each clip 3–5 times and keep your best. Saved with short gaps, ready to upload.',gap:.5,lines:[
+  "Narration: Most people never think about where their stuff comes from. Today, we're going to change that.",
+  "Trailer: One city. One night... No way out. This winter, the game changes.",
+  "Commercial: Tired of choosing between paying the bills and treating yourself? We get it. Download the app today, free on Google Play.",
+  "Gaming hype: No way. No way! Did you see that? That was the cleanest clutch of my entire life!",
+  "Voice assistant: Hi there! Your order has shipped and should arrive by Friday. Is there anything else I can help you with?",
+  "Character: Nice little setup you got here. Be a shame if somebody unplugged it.",
+  "Sign-off: Rassir. Thanks for listening."],free:[]}
+];
+SESSIONS.forEach(s=>{s.items=s.lines.map(t=>({t,free:false})).concat(s.free.map(t=>({t,free:true})))});
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(t,dec)=>{t=Math.max(0,t||0);const m=Math.floor(t/60),s=t-m*60;return String(m).padStart(2,'0')+':'+(dec?s.toFixed(1).padStart(4,'0'):String(Math.floor(s)).padStart(2,'0'))};
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),3400)}
+
+let ses=SESSIONS[0],cur=0,ctx=null,stream=null,srcNode=null,proc=null,analyser=null,recOn=false,chunks=[],recStart=0,playing=null,peakHold=-100,peakT=0;
+const takes={};SESSIONS.forEach(s=>takes[s.id]={});
+
+// ---------- mic ----------
+async function connect(deviceId){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('This browser can’t use the mic. Try Chrome or Edge.');return}
+  try{
+    if(stream)stream.getTracks().forEach(t=>t.stop());
+    stream=await navigator.mediaDevices.getUserMedia({audio:{deviceId:deviceId?{exact:deviceId}:undefined,echoCancellation:false,noiseSuppression:false,autoGainControl:false,channelCount:1}});
+  }catch(e){toast(e&&e.name==='NotAllowedError'?'Mic access was blocked. Allow it in the address bar and try again.':'Couldn’t open the mic ('+(e&&e.name||'error')+').');return}
+  if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();
+  await ctx.resume().catch(()=>{});
+  if(srcNode)srcNode.disconnect();
+  srcNode=ctx.createMediaStreamSource(stream);
+  if(!analyser){analyser=ctx.createAnalyser();analyser.fftSize=2048}
+  if(!proc){
+    proc=ctx.createScriptProcessor(4096,1,1);
+    const mute=ctx.createGain();mute.gain.value=0;proc.connect(mute);mute.connect(ctx.destination);
+    proc.onaudioprocess=e=>{if(recOn)chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)))};
+  }
+  srcNode.connect(analyser);srcNode.connect(proc);
+  $('gate').hidden=true;$('rec').disabled=false;
+  await listDevices(stream.getAudioTracks()[0].getSettings().deviceId);
+  meter();
+}
+async function listDevices(active){
+  const ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='audioinput');
+  $('dev').innerHTML=ds.map((d,i)=>'<option value="'+esc(d.deviceId)+'"'+(d.deviceId===active?' selected':'')+'>'+esc(d.label||('Microphone '+(i+1)))+'</option>').join('');
+}
+$('connect').onclick=()=>connect();
+$('dev').onchange=e=>{if(recOn){toast('Stop recording before switching mics.');return}connect(e.target.value)};
+
+function meter(){
+  if(meter.on)return;meter.on=1;
+  const data=new Float32Array(analyser.fftSize);
+  (function loop(){
+    requestAnimationFrame(loop);
+    analyser.getFloatTimeDomainData(data);
+    let pk=0;for(let i=0;i<data.length;i++){const a=Math.abs(data[i]);if(a>pk)pk=a}
+    const db=pk>0?20*Math.log10(pk):-100,now=performance.now();
+    if(db>peakHold||now-peakT>1200){peakHold=db;peakT=now}
+    const pc=d=>Math.max(0,Math.min(100,(d+60)/60*100));
+    $('mfill').style.width=pc(db)+'%';$('mpeak').style.left=pc(peakHold)+'%';
+    $('mdb').textContent=peakHold<=-99?'-∞ dB':peakHold.toFixed(1)+' dB';
+    $('mmsg').textContent=peakHold>-1?'Too loud: turn the mic gain down':peakHold>-6?'A little hot':peakHold>-18?'Good level':peakHold>-40?'Quiet: move closer or raise gain':'Peaks should land in the dashed zone';
+    if(recOn)$('time').textContent=fmt((now-recStart)/1000,true);
+  })();
+}
+
+// ---------- recording ----------
+function startRec(){
+  if(!ctx||!stream){toast('Turn on your mic first.');return}
+  stopPlay();chunks=[];recOn=true;recStart=performance.now();
+  $('card').classList.add('rec');$('rec').textContent='■ Stop';
+}
+function stopRec(){
+  recOn=false;$('card').classList.remove('rec');$('rec').textContent='● Record';
+  let n=0;chunks.forEach(c=>n+=c.length);
+  let d=new Float32Array(n),o=0;chunks.forEach(c=>{d.set(c,o);o+=c.length});chunks=[];
+  if($('trim').checked)d=trimSilence(d,ctx.sampleRate);
+  if(d.length<ctx.sampleRate*.3){toast('That take was too short or silent. Try again.');render();return}
+  takes[ses.id][cur]={d,rate:ctx.sampleRate};
+  if(cur<ses.items.length-1)cur++;
+  render();
+}
+function trimSilence(d,rate){
+  const th=Math.pow(10,-45/20),pad=Math.floor(rate*.25);
+  let a=0,b=d.length-1;while(a<d.length&&Math.abs(d[a])<th)a++;while(b>a&&Math.abs(d[b])<th)b--;
+  if(a>=b)return new Float32Array(0);
+  return d.slice(Math.max(0,a-pad),Math.min(d.length,b+pad));
+}
+$('rec').onclick=()=>recOn?stopRec():startRec();
+
+// ---------- playback ----------
+function stopPlay(){if(playing){try{playing.stop()}catch(e){}playing=null}}
+function playTake(i){
+  const tk=takes[ses.id][i];if(!tk||!ctx)return;stopPlay();
+  const b=ctx.createBuffer(1,tk.d.length,tk.rate);b.copyToChannel(tk.d,0);
+  const s=ctx.createBufferSource();s.buffer=b;s.connect(ctx.destination);s.start();playing=s;s.onended=()=>{if(playing===s)playing=null};
+}
+$('play').onclick=()=>playTake(cur);
+
+// ---------- WAV ----------
+function wav(parts,rate,gap){
+  const g=Math.floor(rate*gap);let n=0;parts.forEach((p,i)=>n+=p.length+(i?g:0));
+  const buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+  const w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  let o=44;parts.forEach((p,i)=>{if(i)o+=g*2;for(let k=0;k<p.length;k++){const x=Math.max(-1,Math.min(1,p[k]));v.setInt16(o,x<0?x*32768:x*32767,true);o+=2}});
+  return new Blob([buf],{type:'audio/wav'});
+}
+function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Saved '+name+' to your Downloads')}
+const sesName=()=>ses.file+'_take'+(+$('takeNo').value||1)+'.wav';
+$('saveSes').onclick=()=>{
+  const tk=takes[ses.id],idx=Object.keys(tk).map(Number).sort((a,b)=>a-b);if(!idx.length)return;
+  download(wav(idx.map(i=>tk[i].d),tk[idx[0]].rate,ses.gap||.6),sesName());
+};
+$('clearSes').onclick=()=>{
+  if(!Object.keys(takes[ses.id]).length)return;
+  if($('clearSes').dataset.arm!=='1'){$('clearSes').dataset.arm='1';$('clearSes').textContent='Tap again to clear';setTimeout(()=>{$('clearSes').dataset.arm='';$('clearSes').textContent='Clear this session'},3000);return}
+  takes[ses.id]={};cur=0;$('clearSes').dataset.arm='';$('clearSes').textContent='Clear this session';render();
+};
+$('takeNo').oninput=()=>render();
+
+// ---------- UI ----------
+const dur=s=>Object.values(takes[s.id]).reduce((a,t)=>a+t.d.length/t.rate,0);
+function render(){
+  $('tabs').innerHTML=SESSIONS.map(s=>{const n=Object.keys(takes[s.id]).length;return '<button class="tab'+(s===ses?' on':'')+'" data-s="'+s.id+'">'+esc(s.name)+'<small>'+n+' / '+s.items.length+' · '+fmt(dur(s))+'</small></button>'}).join('');
+  const it=ses.items[cur],tk=takes[ses.id];
+  $('kind').innerHTML=(it.free?'<b>Freestyle</b> · talk for 2–3 minutes':'<b>Line '+(cur+1)+'</b> of '+ses.items.length)+(tk[cur]?' · <span style="color:var(--green)">recorded</span>':'');
+  $('prompt').textContent=it.t;$('tip').textContent=ses.tip;
+  $('play').disabled=!tk[cur];$('prev').disabled=cur===0;$('next').disabled=cur>=ses.items.length-1;
+  if(!recOn)$('time').textContent=tk[cur]?fmt(tk[cur].d.length/tk[cur].rate,true):'00:00.0';
+  const done=Object.keys(tk).length;
+  $('sDone').textContent=done+' / '+ses.items.length;$('sBar').style.width=(done/ses.items.length*100)+'%';
+  $('sLen').textContent=fmt(dur(ses));$('saveSes').disabled=!done;
+  $('saveName').textContent='Saves as '+sesName()+', every recorded line in order with short gaps.';
+  const all=SESSIONS.reduce((a,s)=>a+dur(s),0);$('allLen').textContent=fmt(all);$('allBar').style.width=Math.min(100,all/1800*100)+'%';
+  $('list').innerHTML=ses.items.map((x,i)=>'<div class="row'+(i===cur?' on':'')+(tk[i]?' done':'')+'" data-i="'+i+'"><span class="n">'+(tk[i]?'✓':i+1)+'</span><span class="t">'+(x.free?'<i>Freestyle · </i>':'')+esc(x.t)+'</span><span class="a">'+(tk[i]?'<span class="d">'+fmt(tk[i].d.length/tk[i].rate,true)+'</span><button data-a="p">▷</button><button data-a="s" title="Save this line as its own WAV">⬇</button>':'')+'</span></div>').join('');
+}
+$('tabs').onclick=e=>{const b=e.target.closest('[data-s]');if(!b||recOn)return;ses=SESSIONS.find(s=>s.id===b.dataset.s);cur=0;stopPlay();render()};
+$('list').onclick=e=>{
+  const r=e.target.closest('.row');if(!r||recOn)return;const i=+r.dataset.i,a=e.target.dataset.a;
+  if(a==='p'){playTake(i);return}
+  if(a==='s'){const t=takes[ses.id][i];download(wav([t.d],t.rate,0),ses.file+'_line'+(i+1)+'.wav');return}
+  cur=i;render();
+};
+$('prev').onclick=()=>{if(!recOn&&cur>0){cur--;render()}};
+$('next').onclick=()=>{if(!recOn&&cur<ses.items.length-1){cur++;render()}};
+document.addEventListener('keydown',e=>{
+  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+  const k=e.key.toLowerCase();
+  if(k===' '){e.preventDefault();if(!$('rec').disabled)$('rec').click()}
+  else if(k==='arrowleft')$('prev').click();
+  else if(k==='arrowright')$('next').click();
+  else if(k==='p')playTake(cur);
+});
+window.addEventListener('beforeunload',e=>{if(SESSIONS.some(s=>Object.keys(takes[s.id]).length)){e.preventDefault();e.returnValue=''}});
+render();
+}
+</script>
+</body>
+</html>
