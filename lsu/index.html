@@ -33,6 +33,7 @@
     companyName: "Rassir",
     productName: "Lucid State Universe",
     productVersion: "web",
+    arguments: (() => { const q = new URLSearchParams(location.search).get("lsutestjoin"); return q ? ["-lsuonlinejoin", q, "-lsuname", "WebTest"] : []; })(),
     devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5)
   }, p => { fill.style.width = Math.round(p * 100) + '%'; msg.textContent = p < 1 ? 'Loading the city… ' + Math.round(p * 100) + '%' : 'Starting…'; })
   .then(inst => {
