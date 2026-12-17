@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a2368"/>
+      <stop offset="1" stop-color="#0e0a2a"/>
+    </linearGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3c3489"/>
+      <stop offset="1" stop-color="#26215c"/>
+    </linearGradient>
+    <linearGradient id="shut" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9fe1cb"/>
+      <stop offset="1" stop-color="#5dcaa5"/>
+    </linearGradient>
+    <linearGradient id="play" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f0997b"/>
+      <stop offset="1" stop-color="#d4537e"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="512" height="512" rx="112"/></clipPath>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- floor grid -->
+  <g clip-path="url(#tile)" stroke="#534ab7" stroke-opacity=".35" stroke-width="3">
+    <path d="M0 452 H512 M0 482 H512 M64 512 L170 430 M256 512 V430 M448 512 L342 430"/>
+  </g>
+  <!-- glow -->
+  <path d="M140 92 H364 L420 148 V376 a44 44 0 0 1 -44 44 H140 a44 44 0 0 1 -44 -44 V136 a44 44 0 0 1 44 -44 Z" fill="none" stroke="#5dcaa5" stroke-opacity=".18" stroke-width="40" stroke-linejoin="round"/>
+  <path d="M140 92 H364 L420 148 V376 a44 44 0 0 1 -44 44 H140 a44 44 0 0 1 -44 -44 V136 a44 44 0 0 1 44 -44 Z" fill="none" stroke="#5dcaa5" stroke-opacity=".25" stroke-width="26" stroke-linejoin="round"/>
+  <!-- disk body -->
+  <path d="M140 92 H364 L420 148 V376 a44 44 0 0 1 -44 44 H140 a44 44 0 0 1 -44 -44 V136 a44 44 0 0 1 44 -44 Z" fill="url(#body)" stroke="#5dcaa5" stroke-width="12" stroke-linejoin="round"/>
+  <!-- metal shutter -->
+  <rect x="168" y="92" width="180" height="104" rx="12" fill="url(#shut)"/>
+  <rect x="290" y="112" width="34" height="64" rx="7" fill="#16123a"/>
+  <!-- label -->
+  <rect x="140" y="246" width="236" height="140" rx="20" fill="#eeedfe"/>
+  <!-- speed lines -->
+  <g stroke="#5dcaa5" stroke-width="12" stroke-linecap="round">
+    <path d="M170 290 H214"/><path d="M160 316 H210"/><path d="M170 342 H214"/>
+  </g>
+  <!-- play button -->
+  <path d="M236 272 L236 360 Q236 372 247 366 L322 324 Q332 316 322 308 L247 266 Q236 260 236 272 Z" fill="url(#play)"/>
+</svg>

@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quick Save</title>
+<link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#16123a">
+<meta property="og:title" content="Quick Save">
+<meta property="og:description" content="Gamer ID cards, clans, wars, events and squads in one place.">
+<meta property="og:image" content="https://ls-city.github.io/lucid-state-city/quicksave/icon-512.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -132,7 +140,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 </head>
 <body>
 <header><div class="top">
-  <div class="logo"><span class="disk" aria-hidden="true"></span>QUICK <b>SAVE</b></div>
+  <div class="logo"><img src="favicon-64.png" alt="" width="30" height="30" style="border-radius:8px">QUICK <b>SAVE</b></div>
   <input class="search" id="q" type="search" placeholder="Search players, games, events" aria-label="Search">
   <button data-go="friends" id="frb" style="flex:none">Friends</button><button class="btn-go" data-play="1" style="flex:none">▶ Play LSU</button>
 </div></header>
@@ -178,7 +186,7 @@ try{const h=location.hash.slice(1);if(['home','events','lfg','comms','profile','
 /* ---------- sign in ---------- */
 const errText=e=>({'auth/invalid-credential':'Wrong email or password.','auth/wrong-password':'Wrong email or password.','auth/user-not-found':'No account with that email. Create one instead.','auth/email-already-in-use':'That email already has an account. Sign in instead.','auth/weak-password':'Use at least 6 characters for your password.','auth/invalid-email':'That email doesn\'t look right.','auth/popup-closed-by-user':'Sign-in window closed. Try again.','auth/network-request-failed':'No connection. Check your internet and try again.','auth/too-many-requests':'Too many tries. Wait a minute and try again.'}[e&&e.code]||'Something went wrong. Try again.');
 const showAuth=()=>{authEl.hidden=false;authEl.innerHTML=`<div class="card">
-  <div class="logo" style="justify-content:center;margin-bottom:6px"><span class="disk" aria-hidden="true"></span>QUICK <b>SAVE</b></div>
+  <img src="icon-192.png" alt="" width="96" height="96" style="display:block;margin:0 auto 10px;border-radius:24px"><div class="logo" style="justify-content:center;margin-bottom:6px">QUICK <b>SAVE</b></div>
   <p class="sub" style="text-align:center">Your gamer ID, clans, events and squads in one place.</p>
   <button class="gbtn" id="aG" type="button">Continue with Google</button>
   <p class="meta" style="text-align:center;margin:12px 0 0">or use email</p>
