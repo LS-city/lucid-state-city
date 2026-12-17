@@ -33,6 +33,7 @@
     companyName: "Rassir",
     productName: "Lucid State Universe",
     productVersion: "web",
+    autoSyncPersistentDataPath: true,   // saves are written to the browser as soon as they change
     arguments: (() => { const q = new URLSearchParams(location.search).get("lsutestjoin"); return q ? ["-lsuonlinejoin", q, "-lsuname", "WebTest"] : []; })(),
     devicePixelRatio: 1   // draw at normal resolution even on high-DPI screens: much smoother in the browser
   }, p => { fill.style.width = Math.round(p * 100) + '%'; msg.textContent = p < 1 ? 'Loading the city… ' + Math.round(p * 100) + '%' : 'Starting…'; })
