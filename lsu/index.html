@@ -20,15 +20,16 @@
 <canvas id="unity-canvas" tabindex="-1"></canvas>
 <div id="load"><img src="logo.png" alt="Lucid State Universe"><div id="bar"><div id="fill"></div></div><div id="msg">Loading the city…</div></div>
 <button id="fs" type="button">Full screen</button>
-<script src="Build/Build_Web.loader.js"></script>
+<script>window.LSU_V="b6";</script>
+<script src="Build/Build_Web.loader.js?v=b6"></script>
 <script>
 {
   const canvas = document.getElementById('unity-canvas'), fill = document.getElementById('fill'), msg = document.getElementById('msg'), load = document.getElementById('load'), fs = document.getElementById('fs');
   const fit = () => { const r = window.devicePixelRatio || 1; canvas.width = Math.round(innerWidth * r); canvas.height = Math.round(innerHeight * r); };
   createUnityInstance(canvas, {
-    dataUrl: "Build/Build_Web.data.unityweb",
-    frameworkUrl: "Build/Build_Web.framework.js.unityweb",
-    codeUrl: "Build/Build_Web.wasm.unityweb",
+    dataUrl: "Build/Build_Web.data.unityweb?v=" + LSU_V,
+    frameworkUrl: "Build/Build_Web.framework.js.unityweb?v=" + LSU_V,
+    codeUrl: "Build/Build_Web.wasm.unityweb?v=" + LSU_V,
     streamingAssetsUrl: "StreamingAssets",
     companyName: "Rassir",
     productName: "Lucid State Universe",

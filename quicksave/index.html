@@ -630,7 +630,7 @@ const openPlay=()=>{play.innerHTML=`<div class="playbar"><span style="font:600 1
     <a href="${LSU_ANDROID}" target="_blank" rel="noopener" style="display:block;text-align:center;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);text-decoration:none">Get the Android app</a>
   </div></div>`;
   play.classList.add('open')};
-const startLSU=()=>{const box=play.children[1];if(!box)return;box.outerHTML='<iframe src="../lsu/index.html" title="Lucid State Universe" allow="fullscreen; autoplay; gamepad; pointer-lock" style="flex:1;width:100%;border:0;background:#000"></iframe>'};
+const startLSU=()=>{const box=play.children[1];if(!box)return;box.outerHTML='<iframe src="../lsu/index.html?v=b6" title="Lucid State Universe" allow="fullscreen; autoplay; gamepad; pointer-lock" style="flex:1;width:100%;border:0;background:#000"></iframe>'};
 const closePlay=()=>{play.classList.remove('open');play.innerHTML=''};
 
 /* ---------- actions ---------- */
