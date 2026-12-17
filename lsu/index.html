@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Lucid State Universe</title>
+<link rel="icon" href="logo.png">
+<style>
+  html,body{margin:0;height:100%;background:#0a0420;overflow:hidden;font:15px/1.5 system-ui,sans-serif;color:#eeedfe}
+  #unity-canvas{position:fixed;inset:0;width:100%;height:100%;display:block;background:#0a0420;outline:none}
+  #load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#0a0420;text-align:center;padding:20px}
+  #load img{width:min(220px,40vw);height:auto;border-radius:24px}
+  #bar{width:min(360px,80vw);height:10px;border-radius:6px;background:#26215c;overflow:hidden}
+  #fill{height:100%;width:0;background:#5dcaa5;transition:width .2s}
+  #msg{color:#afa9ec;max-width:420px}
+  #fs{position:fixed;right:10px;bottom:10px;z-index:5;background:#26215c;color:#eeedfe;border:1px solid #534ab7;border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer;display:none}
+</style>
+</head>
+<body>
+<canvas id="unity-canvas" tabindex="-1"></canvas>
+<div id="load"><img src="logo.png" alt="Lucid State Universe"><div id="bar"><div id="fill"></div></div><div id="msg">Loading the city…</div></div>
+<button id="fs" type="button">Full screen</button>
+<script src="Build/Build_Web.loader.js"></script>
+<script>
+{
+  const canvas = document.getElementById('unity-canvas'), fill = document.getElementById('fill'), msg = document.getElementById('msg'), load = document.getElementById('load'), fs = document.getElementById('fs');
+  const fit = () => { const r = window.devicePixelRatio || 1; canvas.width = Math.round(innerWidth * r); canvas.height = Math.round(innerHeight * r); };
+  createUnityInstance(canvas, {
+    dataUrl: "Build/Build_Web.data.unityweb",
+    frameworkUrl: "Build/Build_Web.framework.js.unityweb",
+    codeUrl: "Build/Build_Web.wasm.unityweb",
+    streamingAssetsUrl: "StreamingAssets",
+    companyName: "Rassir",
+    productName: "Lucid State Universe",
+    productVersion: "web",
+    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5)
+  }, p => { fill.style.width = Math.round(p * 100) + '%'; msg.textContent = p < 1 ? 'Loading the city… ' + Math.round(p * 100) + '%' : 'Starting…'; })
+  .then(inst => {
+    load.style.display = 'none'; fs.style.display = 'block'; canvas.focus();
+    fs.onclick = () => inst.SetFullscreen(1);
+  })
+  .catch(err => {
+    msg.innerHTML = 'The game couldn\'t start in this browser.<br><span style="font-size:13px">' + String(err).replace(/[<>&]/g, '') + '</span><br>Try Chrome or Edge on a computer, or get the Android app from Quick Save.';
+    fill.style.background = '#f0997b';
+  });
+  canvas.addEventListener('click', () => canvas.focus());
+}
+</script>
+</body>
+</html>

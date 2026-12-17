@@ -134,7 +134,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 <header><div class="top">
   <div class="logo"><span class="disk" aria-hidden="true"></span>QUICK <b>SAVE</b></div>
   <input class="search" id="q" type="search" placeholder="Search players, games, events" aria-label="Search">
-  <button data-go="friends" id="frb" style="flex:none">Friends</button><button class="btn-go" data-play="1" style="flex:none">▶ LSC 3D</button>
+  <button data-go="friends" id="frb" style="flex:none">Friends</button><button class="btn-go" data-play="1" style="flex:none">▶ Play LSU</button>
 </div></header>
 <div class="wrap">
   <nav class="rail" id="rail" aria-label="Main"></nav>
@@ -243,7 +243,7 @@ const toast=t=>{let el=$('toast');if(!el){el=document.createElement('div');el.id
 const NAV=[['home','Home','⌂'],['events','Events','▦'],['wars','Wars','✦'],['new','Post','+'],['lfg','LFG','⚑'],['comms','Clans','◎'],['profile','My ID','▣']];
 const isAct=k=>view===k||(k==='comms'&&view==='clan');
 const nav=()=>{const fb=$('frb');if(fb){fb.textContent='Friends'+(reqIn.length?' ('+reqIn.length+')':'');fb.className=reqIn.length?'btn-go':''}
-  rail.innerHTML=NAV.filter(n=>n[0]!=='new').map(n=>`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}">${n[1]}</button>`).join('')+`<button data-go="friends" class="${view==='friends'?'act':''}">Friends${reqIn.length?' ('+reqIn.length+')':''}</button>`+(isMod?`<button data-go="mod" class="${view==='mod'?'act':''}">Mod desk${R.filter(r=>r.status==='open').length?' ('+R.filter(r=>r.status==='open').length+')':''}</button>`:'')+'<button class="btn-go" data-new="post" style="margin-top:8px">Create post</button><button data-play="1" style="margin-top:4px">▶ Play LSC 3D</button>';
+  rail.innerHTML=NAV.filter(n=>n[0]!=='new').map(n=>`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}">${n[1]}</button>`).join('')+`<button data-go="friends" class="${view==='friends'?'act':''}">Friends${reqIn.length?' ('+reqIn.length+')':''}</button>`+(isMod?`<button data-go="mod" class="${view==='mod'?'act':''}">Mod desk${R.filter(r=>r.status==='open').length?' ('+R.filter(r=>r.status==='open').length+')':''}</button>`:'')+'<button class="btn-go" data-new="post" style="margin-top:8px">Create post</button><button data-play="1" style="margin-top:4px">▶ Play LSU</button>';
   bnav.innerHTML=NAV.map(n=>n[0]==='new'?`<button class="plus" data-new="post" aria-label="Create">+</button>`:`<button data-go="${n[0]}" class="${isAct(n[0])?'act':''}"><span class="ico" aria-hidden="true">${n[2]}</span>${n[1]}</button>`).join('');
 };
 const match=(...f)=>!q||f.join(' ').toLowerCase().includes(q);
@@ -607,13 +607,22 @@ const modAct=async(kind,rid,days)=>{const r=R.find(x=>x.id===rid);if(!r)return;c
       await ref.update({status:'banned',by:me.name});toast(r.tname+' banned '+(days?'for '+days+(days===1?' day':' days'):'permanently')+'.')}}
   catch(e){fail(e)}};
 
-/* ---------- LSC 3D ---------- */
-const clanTag=()=>{const c=K.find(c=>c.owner===U.uid)||K.find(c=>(c.members||[]).includes(U.uid));return c?c.name.split(/\s+/).map(w=>w[0]).join('').slice(0,3).toUpperCase():''};
-const openPlay=()=>{const t=clanTag(),n=((t?'['+t+'] ':'')+me.name).slice(0,16);
-  try{const old=JSON.parse(localStorage.getItem('lsc_me')||'null')||{};localStorage.setItem('lsc_me',JSON.stringify({n,c:old.c|0}))}catch(e){}
-  play.innerHTML=`<div class="playbar"><span style="font:600 16px/1.2 'Chakra Petch',sans-serif">Lucid State City <span class="meta">as ${esc(n)}</span></span><button data-exitplay="1">Exit to Quick Save</button></div>
-  <iframe src="../index.html" title="Lucid State City 3D world" allow="fullscreen; autoplay"></iframe>`;
+/* ---------- Lucid State Universe ---------- */
+const LSU_ANDROID='https://1drv.ms/f/c/94f90f6ea47c1075/IgCMpg7SWJO-Q57XvnoqpZ76ATP_pzjDrP4LrdQ8NVzgrwY?e=Kn5ORd';
+const openPlay=()=>{play.innerHTML=`<div class="playbar"><span style="font:600 16px/1.2 'Chakra Petch',sans-serif">Lucid State Universe</span><button data-exitplay="1">Exit to Quick Save</button></div>
+  <div style="flex:1;overflow:auto;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--bg)"><div class="card" style="max-width:520px;width:100%">
+    <h2 style="font:600 26px/1.15 'Chakra Petch',sans-serif;margin:0 0 6px">Play LSU</h2>
+    <p class="meta" style="margin:0 0 14px">The blocky neon city: clubs, guns, bot matches and online play with friends.</p>
+    <button class="btn-go" data-lsugo="1" style="width:100%;min-height:52px;font-size:18px">▶ Play in your browser</button>
+    <p class="meta" style="margin:8px 0 0">Best on a PC with a mouse or an Xbox controller. The first load downloads the game; after that it opens faster.</p>
+    <h3 style="font:600 17px 'Chakra Petch',sans-serif;margin:18px 0 6px">Play online with friends</h3>
+    <p style="margin:0;font-size:15px">In the game, open the menu, go to <b>Multiplayer</b> and tap <b>Host an online game</b> to get a room code. Friends type that code to join, from the web, a PC or a phone.</p>
+    <p class="meta" style="margin:8px 0 0">Voice chat is on the PC and Android versions; on the web you use text chat.</p>
+    <h3 style="font:600 17px 'Chakra Petch',sans-serif;margin:18px 0 6px">On a phone?</h3>
+    <a href="${LSU_ANDROID}" target="_blank" rel="noopener" style="display:block;text-align:center;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);text-decoration:none">Get the Android app</a>
+  </div></div>`;
   play.classList.add('open')};
+const startLSU=()=>{const box=play.children[1];if(!box)return;box.outerHTML='<iframe src="../lsu/index.html" title="Lucid State Universe" allow="fullscreen; autoplay; gamepad; pointer-lock" style="flex:1;width:100%;border:0;background:#000"></iframe>'};
 const closePlay=()=>{play.classList.remove('open');play.innerHTML=''};
 
 /* ---------- actions ---------- */
@@ -627,6 +636,7 @@ document.addEventListener('click',async e=>{const t=e.target.closest('button');i
   if(!d.del&&!d.unfriend&&!d.wcancel&&!d.waccept&&delArm){delArm=''}
   if(d.play)openPlay();
   else if(d.exitplay)closePlay();
+  else if(d.lsugo)startLSU();
   else if(d.go){view=d.go;filter='All';try{lastHash=view;location.hash=view}catch(x){}render();scrollTo(0,0)}
   else if(d.user){viewUid=d.user;view=d.user===U.uid?'profile':'user';render();scrollTo(0,0)}
   else if(d.new)openSheet(d.new);
