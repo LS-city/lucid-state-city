@@ -34,7 +34,7 @@
     productName: "Lucid State Universe",
     productVersion: "web",
     arguments: (() => { const q = new URLSearchParams(location.search).get("lsutestjoin"); return q ? ["-lsuonlinejoin", q, "-lsuname", "WebTest"] : []; })(),
-    devicePixelRatio: Math.min(window.devicePixelRatio || 1, 1.5)
+    devicePixelRatio: 1   // draw at normal resolution even on high-DPI screens: much smoother in the browser
   }, p => { fill.style.width = Math.round(p * 100) + '%'; msg.textContent = p < 1 ? 'Loading the city… ' + Math.round(p * 100) + '%' : 'Starting…'; })
   .then(inst => {
     load.style.display = 'none'; fs.style.display = 'block'; canvas.focus();
